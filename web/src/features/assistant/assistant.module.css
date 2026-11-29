@@ -1,0 +1,108 @@
+/* 오른쪽 아래 고정. 모달(200)·알림 위, 툴팁(1000) 아래 */
+.dock {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+.dock > * { pointer-events: auto; }
+
+.fab { box-shadow: var(--mantine-shadow-lg); }
+
+.panel {
+  width: min(400px, calc(100vw - 32px));
+  height: min(600px, calc(100vh - 110px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.headerHint { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.empty { line-height: 1.6; }
+
+.userRow { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.userTopic { font-size: 11px; color: var(--mantine-color-dimmed); }
+.user {
+  max-width: 85%;
+  padding: 7px 11px;
+  border-radius: 12px 12px 3px 12px;
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-color-white);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.assistant {
+  max-width: 100%;
+  padding: 8px 11px;
+  border-radius: 12px 12px 12px 3px;
+  background: var(--mantine-color-default-hover);
+  &[data-error] { background: var(--mantine-color-red-light); }
+  /* 답변 안의 마크다운은 조금 작게 */
+  & > div:first-child { font-size: 13px; }
+  & h1, & h2 { font-size: 14px; border: 0; margin: 8px 0 4px; padding: 0; }
+  & > div > :first-child { margin-top: 0; }
+  & > div > :last-child { margin-bottom: 0; }
+}
+
+.waiting { display: flex; align-items: center; gap: 8px; }
+
+.footer {
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding: 8px 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.topic {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 2px 4px 2px 9px;
+  border-radius: 999px;
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  font-size: 12px;
+}
+.topicLabel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.suggestions { display: flex; flex-wrap: wrap; gap: 5px; }
+.suggestion {
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--mantine-color-default-border);
+  color: var(--mantine-color-text);
+  &:hover { background: var(--mantine-color-default-hover); }
+}
+
+.inputRow { display: flex; align-items: flex-end; gap: 6px; }
+.input { flex: 1; }

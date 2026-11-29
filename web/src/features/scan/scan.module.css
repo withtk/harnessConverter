@@ -1,0 +1,22 @@
+/* 이관·학습 실행 — 화면에서 가장 중요한 버튼이라 크고 진하게, 살짝 떠 보이게 */
+.runButton {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding-inline: 18px;
+  box-shadow: 0 2px 8px rgb(37 99 235 / 0.35);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+
+  &:not(:disabled, [data-disabled]):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgb(37 99 235 / 0.45);
+  }
+
+  &:not(:disabled, [data-disabled]):active {
+    transform: translateY(0);
+  }
+
+  &:disabled,
+  &[data-disabled] {
+    box-shadow: none;
+  }
+}

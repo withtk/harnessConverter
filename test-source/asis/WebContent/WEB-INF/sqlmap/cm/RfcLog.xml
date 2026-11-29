@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<!-- RFC 호출 로그. 업무 데이터는 SAP 에 있고 DB 에는 로그·즐겨찾기 같은 부가 정보만 둔다 -->
+<sqlMap namespace="cm.rfclog">
+
+  <typeAlias alias="dataMap" type="com.erp.fw.data.DataMap"/>
+
+  <insert id="insertRfcLog" parameterClass="dataMap">
+    INSERT INTO CM_RFC_LOG (LOG_SEQ, FN_NAME, PARAMS, SUCCESS_YN, ERROR_MSG, ELAPSED_MS, REG_DT)
+    VALUES (SEQ_CM_RFC_LOG.NEXTVAL, #fnName#, #params#, #successYn#, #errorMsg#, #elapsedMs#, SYSDATE)
+  </insert>
+
+  <!-- 자주 쓰는 자재 (사용자별). 자재 조회 화면 즐겨찾기 -->
+  <select id="selectFavoriteMatnr" parameterClass="dataMap" resultClass="dataMap">
+    SELECT MATNR, MAKTX, REG_DT
+      FROM CM_FAVORITE_MAT
+     WHERE USER_ID = #loginUserId#
+       AND WERKS = #plantCd#
+     ORDER BY REG_DT DESC
+  </select>
+
+  <insert id="insertFavoriteMatnr" parameterClass="dataMap">
+    INSERT INTO CM_FAVORITE_MAT (USER_ID, WERKS, MATNR, MAKTX, REG_DT)
+    VALUES (#loginUserId#, #plantCd#, #matnr#, #maktx#, SYSDATE)
+  </insert>
+</sqlMap>

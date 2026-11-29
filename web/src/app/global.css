@@ -1,0 +1,22 @@
+/* 클릭할 수 있는 요소는 손가락 커서 — Mantine 밖의 직접 만든 버튼·링크·역할 지정 요소까지 */
+button,
+a[href],
+summary,
+label[for],
+[role='button'],
+[role='tab'],
+[role='menuitem'],
+[role='option'],
+[role='switch'],
+[role='checkbox'],
+[role='radio'],
+[role='link'] {
+  cursor: pointer;
+}
+
+/* 비활성은 금지 커서 */
+button:disabled,
+[aria-disabled='true'],
+[data-disabled] {
+  cursor: not-allowed;
+}

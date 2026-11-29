@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: erp-pm-backend
+  profiles:
+    default: local
+
+server:
+  port: 8080
+
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true          # EQUIP_NO → equipNo
+    arg-name-based-constructor-auto-mapping: true  # record DTO 를 컬럼명으로 매핑
+    jdbc-type-for-null: 'NULL'                  # Oracle 에서 null 바인딩 오류 방지
+    default-fetch-size: 100
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+  default-produces-media-type: application/json
+
+logging:
+  level:
+    com.erp: DEBUG

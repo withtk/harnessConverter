@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SD(영업) 모듈. 수주는 표준 BAPI, 출하는 DeliveryCommand 에서 JCO 직접 호출 (레거시) -->
+<command-config module="sd">
+  <!-- 거래처 -->
+  <action path="/sd/customerList.do"     class="com.erp.sd.command.CustomerCommand" method="customerList"
+          forward="/sd/customer/customerList.jsp" menuId="SD0101"/>
+  <action path="/sd/customerExtSave.do"  class="com.erp.sd.command.CustomerCommand" method="customerExtSave"
+          type="ajax" menuId="SD0101"/>
+
+  <!-- 수주 -->
+  <action path="/sd/soList.do"      class="com.erp.sd.command.SalesOrderCommand" method="soList"
+          forward="/sd/so/soList.jsp" menuId="SD0201"/>
+  <action path="/sd/soListExcel.do" class="com.erp.sd.command.SalesOrderCommand" method="soList"
+          forward="/sd/so/soListExcel.jsp" menuId="SD0201"/>
+  <action path="/sd/soForm.do"      class="com.erp.sd.command.SalesOrderCommand" method="soForm"
+          forward="/sd/so/soRegist.jsp" menuId="SD0201"/>
+  <action path="/sd/soSave.do"      class="com.erp.sd.command.SalesOrderCommand" method="soSave"
+          type="ajax" menuId="SD0201"/>
+  <action path="/sd/soDelete.do"    class="com.erp.sd.command.SalesOrderCommand" method="soDelete"
+          type="ajax" menuId="SD0201"/>
+  <action path="/sd/soSimulate.do"  class="com.erp.sd.command.SalesOrderCommand" method="soSimulate"
+          type="ajax" menuId="SD0201"/>
+
+  <!-- 출하 -->
+  <action path="/sd/dlvList.do"     class="com.erp.sd.command.DeliveryCommand" method="dlvList"
+          forward="/sd/dlv/dlvList.jsp" menuId="SD0301"/>
+  <action path="/sd/dlvCreate.do"   class="com.erp.sd.command.DeliveryCommand" method="dlvCreate"
+          type="ajax" menuId="SD0301"/>
+  <action path="/sd/pgiPost.do"     class="com.erp.sd.command.DeliveryCommand" method="pgiPost"
+          type="ajax" menuId="SD0301"/>
+  <action path="/sd/pgiCancel.do"   class="com.erp.sd.command.DeliveryCommand" method="pgiCancel"
+          type="ajax" menuId="SD0301"/>
+</command-config>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<taglib xmlns="http://java.sun.com/xml/ns/j2ee" version="2.0">
+  <tlib-version>1.0</tlib-version>
+  <short-name>erp</short-name>
+  <uri>/WEB-INF/tld/erp.tld</uri>
+
+  <!-- 공통코드(CM_CODE) 셀렉트박스: group 의 코드 목록을 <select> 로 그린다 -->
+  <tag>
+    <name>codeSelect</name>
+    <tag-class>com.erp.fw.tag.CodeSelectTag</tag-class>
+    <body-content>empty</body-content>
+    <attribute><name>group</name><required>true</required></attribute>
+    <attribute><name>name</name><required>true</required></attribute>
+    <attribute><name>selected</name><rtexprvalue>true</rtexprvalue></attribute>
+    <attribute><name>all</name></attribute>
+  </tag>
+
+  <!-- PageList 페이지 번호: func(pageNo) 를 호출하는 링크를 그린다 -->
+  <tag>
+    <name>paging</name>
+    <tag-class>com.erp.fw.tag.PagingTag</tag-class>
+    <body-content>empty</body-content>
+    <attribute><name>pageList</name><required>true</required><rtexprvalue>true</rtexprvalue></attribute>
+    <attribute><name>func</name><required>true</required></attribute>
+  </tag>
+
+  <!-- SAP 도메인/검색도움말 셀렉트박스: Z_CM_CODE_LIST RFC 로 읽음 (1시간 캐시) -->
+  <tag>
+    <name>sapCodeSelect</name>
+    <tag-class>com.erp.fw.tag.SapCodeSelectTag</tag-class>
+    <body-content>empty</body-content>
+    <attribute><name>domain</name><required>true</required></attribute>
+    <attribute><name>name</name><required>true</required></attribute>
+    <attribute><name>selected</name><rtexprvalue>true</rtexprvalue></attribute>
+    <attribute><name>all</name></attribute>
+    <attribute><name>onchange</name></attribute>
+  </tag>
+</taglib>

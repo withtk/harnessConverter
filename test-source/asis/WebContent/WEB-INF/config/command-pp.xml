@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- PP(생산) 모듈. 전부 SAP RFC (표준 BAPI + 사내 Z) -->
+<command-config module="pp">
+  <action path="/pp/orderList.do"     class="com.erp.pp.command.ProdOrderCommand" method="orderList"
+          forward="/pp/order/prodOrderList.jsp" menuId="PP0101"/>
+  <action path="/pp/orderRelease.do"  class="com.erp.pp.command.ProdOrderCommand" method="orderRelease"
+          type="ajax" menuId="PP0101"/>
+  <action path="/pp/confirmForm.do"   class="com.erp.pp.command.ProdOrderCommand" method="confirmForm"
+          forward="/pp/order/prodOrderConfirm.jsp" menuId="PP0201"/>
+  <action path="/pp/confirmSave.do"   class="com.erp.pp.command.ProdOrderCommand" method="confirmSave"
+          type="ajax" menuId="PP0201"/>
+  <action path="/pp/confirmCancel.do" class="com.erp.pp.command.ProdOrderCommand" method="confirmCancel"
+          type="ajax" menuId="PP0201"/>
+</command-config>

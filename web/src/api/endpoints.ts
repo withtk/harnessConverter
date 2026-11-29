@@ -1,0 +1,63 @@
+import { eventSourceUrl, request } from './client';
+import type {
+  DocContent, DocRef, LearnInput, LearnRound, LearnStatus, MergeInput, RoundDetail,
+  HelpAnswer, HelpAskInput,
+  ClaudeLlmInfo, ClaudeTestResult, EstimateResult, JobKind, ConsoleSettings, AnalyzeInput, CreateJobInput, DirListing, FileContent,
+  JobMeta, JobSummary, LogEntry, ProfileInfo, ScanResult, WalkResult,
+} from './types';
+
+const job = (id: string) => `/api/jobs/${encodeURIComponent(id)}`;
+const q = (v: string) => encodeURIComponent(v);
+
+export const harnessApi = {
+  /** withFiles: 파일도 함께 (규칙 파일 고르기) */
+  listDirs: (path: string, withFiles = false) => request<DirListing>(`/api/fs?path=${q(path)}${withFiles ? '&files=1' : ''}`),
+  scan: (asis: string, exts: string, scanDirs: string, includeDirs: string[] = []) =>
+    request<ScanResult>('/api/scan', { asis, exts, scanDirs, includeDirs }),
+
+  getSettings: () => request<ConsoleSettings>('/api/settings'),
+  saveSettings: (s: Partial<ConsoleSettings>) => request<ConsoleSettings>('/api/settings', s, 'PUT'),
+
+  /** cwd: 하네스 실행 위치 — 프로젝트 settings 파일을 찾는 기준 */
+  claudeLlm: (cwd: string) => request<ClaudeLlmInfo>(`/api/claude/llm?cwd=${q(cwd)}`),
+  testClaude: (cwd: string) => request<ClaudeTestResult>('/api/claude/test', { cwd }),
+
+  /** 예상 시간: 같은 종류·하네스(·LLM)로 지난번에 걸린 시간 */
+  estimate: (p: { kind: JobKind; phase?: string; command: string; llm: string }) =>
+    request<EstimateResult>(`/api/estimate?kind=${p.kind}&phase=${q(p.phase ?? '')}&command=${q(p.command)}&llm=${q(p.llm)}`),
+  listJobs: () => request<JobSummary[]>('/api/jobs'),
+  createJob: (input: CreateJobInput) => request<JobMeta>('/api/jobs', input),
+  /** AS-IS 분석: 지문 추출 → 하네스가 프로필 작성 → 서버가 검증 */
+  analyze: (input: AnalyzeInput) => request<JobMeta>('/api/analyze', input),
+  /** 코드 작성: BE 확인 / 확인 취소 — 확인된 파일만 FE 를 실행할 수 있다 */
+  confirmBe: (tobe: string, files: string[], on: boolean) =>
+    request<{ changed: number; skipped: string[] }>('/api/code/confirm', { tobe, files, on }),
+  profile: (asis: string, tobe: string) => request<ProfileInfo>(`/api/profile?asis=${q(asis)}&tobe=${q(tobe)}`),
+  fingerprint: (asis: string) => request<{ content: string }>(`/api/profile/fingerprint?asis=${q(asis)}`).then(r => r.content),
+  stopJob: (id: string) => request<{ ok: true }>(`${job(id)}/stop`, {}),
+  retryJob: (id: string, taskIds?: string[]) =>
+    request<{ ok: true; count: number }>(`${job(id)}/retry`, taskIds ? { taskIds } : {}),
+  taskLog: (id: string, tid: string) => request<LogEntry[]>(`${job(id)}/tasks/${q(tid)}/log`),
+  tree: (id: string) => request<WalkResult>(`${job(id)}/tree`),
+  file: (id: string, rel: string) => request<FileContent>(`${job(id)}/file?rel=${q(rel)}`),
+  eventsUrl: (id: string) => eventSourceUrl(`${job(id)}/events`),
+
+  /** 문서 팝업: md 문서 읽기·저장 (저장은 .harness/ 아래·프로필 md 만) */
+  doc: (ref: DocRef, tobe: string, asis: string) =>
+    request<DocContent>(`/api/doc?root=${ref.root}&path=${q(ref.path)}&tobe=${q(tobe)}&asis=${q(asis)}`),
+  saveDoc: (ref: DocRef, tobe: string, asis: string, content: string) =>
+    request<DocContent>('/api/doc', { root: ref.root, path: ref.path, tobe, asis, content }, 'PUT'),
+
+  /** 학습 라운드: 파일별 학습 + 종합 → 승인 대기 */
+  learn: (input: LearnInput) => request<JobMeta>('/api/learn', input),
+  rounds: (tobe: string) => request<LearnRound[]>(`/api/learn/rounds?tobe=${q(tobe)}`),
+  round: (tobe: string, asis: string, id: string) => request<RoundDetail>(`/api/learn/rounds/${q(id)}?tobe=${q(tobe)}&asis=${q(asis)}`),
+  learnStatus: (tobe: string, asis: string) => request<LearnStatus>(`/api/learn/status?tobe=${q(tobe)}&asis=${q(asis)}`),
+  approveRound: (id: string, tobe: string, asis: string, text?: string) =>
+    request<LearnRound>(`/api/learn/rounds/${q(id)}/approve`, { tobe, asis, ...(text != null && { text }) }),
+  discardRound: (id: string, tobe: string) => request<LearnRound>(`/api/learn/rounds/${q(id)}/discard`, { tobe }),
+  remerge: (id: string, input: MergeInput) => request<JobMeta>(`/api/learn/rounds/${q(id)}/merge`, input),
+
+  /** 사용법 질문: README·docs 를 근거로 claude -p 가 답한다. signal 로 중지(서버가 프로세스를 끝냄) */
+  askHelp: (input: HelpAskInput, signal?: AbortSignal) => request<HelpAnswer>('/api/help/ask', input, 'POST', signal),
+};

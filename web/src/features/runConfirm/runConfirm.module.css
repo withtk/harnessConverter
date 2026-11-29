@@ -1,0 +1,79 @@
+.h {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mantine-color-dimmed);
+  letter-spacing: 0.03em;
+}
+
+/* TO-BE 경로는 가장 눈에 띄게 — 어디에 쓰는지 실행 전에 꼭 확인 */
+.tobe {
+  padding: 10px 12px;
+  border-radius: var(--mantine-radius-md);
+  border-left: 4px solid var(--mantine-color-orange-5);
+  background: var(--mantine-color-orange-light);
+}
+
+.tobePath {
+  margin: 2px 0;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+  font-size: 13px;
+
+  &[data-strong] .value {
+    font-weight: 700;
+  }
+}
+
+.label {
+  flex: none;
+  width: 64px;
+  color: var(--mantine-color-dimmed);
+}
+
+.value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.files {
+  margin-top: 6px;
+  padding: 6px 10px;
+  max-height: 140px;
+  overflow: auto;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default-hover);
+}
+
+.file {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.eta {
+  font-size: 16px;
+}

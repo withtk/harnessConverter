@@ -1,0 +1,309 @@
+// AS-IS 분석 — 프레임워크 지문 추출(코드) + 프로필 검증(코드). LLM은 그 사이에서 프로필을 쓴다.
+// 프레임워크를 미리 가정하지 않는다: 어떤 레거시든 import·상속·시그니처·XML·라이브러리에서 단서를 모은다.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+export const SKIP_DIRS = new Set(['node_modules', '.git', '.svn', 'target', 'build', 'dist', 'out', 'bin', '.idea', '.gradle', '.vscode']);
+const TEXT_EXT = new Set(['.java', '.jsp', '.jspf', '.inc', '.tag', '.tld', '.xml', '.js', '.properties', '.html', '.htm', '.sql', '.gradle', '.xfdl', '.xjs', '.json', '.yml', '.yaml']);
+const MAX_FILES = 40000, MAX_READ = 256 * 1024;
+
+/* ---------- 프로필 파일 위치 (콘솔 아래 .profiles/<AS-IS별>/) ---------- */
+// 프로필은 AS-IS를 설명하는 문서라 AS-IS 경로로 찾는다. TO-BE 저장소를 바꿔도 같은 프로필을 쓰고, TO-BE에는 생성 코드만 남는다.
+// AS-IS는 읽기 전용이라 그 안에 쓰지 않는다.
+export const PROFILES_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.profiles'); // 프로젝트 루트/.profiles
+const profileKey = asis => {
+  const abs = path.resolve(asis);
+  const slug = (path.basename(abs) || 'root').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 40);
+  return `${slug}-${crypto.createHash('sha1').update(abs).digest('hex').slice(0, 10)}`;
+};
+const filesIn = dir => ({
+  dir,
+  profile: path.join(dir, 'asis-profile.md'),
+  prev: path.join(dir, 'asis-profile.prev.md'),
+  meta: path.join(dir, 'profile.json'),
+  fpMd: path.join(dir, 'fingerprint.md'),
+  fpJson: path.join(dir, 'fingerprint.json'),
+});
+export const profilePaths = asis => {
+  const key = profileKey(asis);
+  return { ...filesIn(path.join(PROFILES_ROOT, key)), rel: `.profiles/${key}/asis-profile.md` };
+};
+
+/** 예전 위치(TO-BE/.harness/)의 프로필을 콘솔로 한 번 복사해 온다. 같은 AS-IS로 분석한 것만. 원본은 지우지 않는다 */
+async function importLegacyProfile(asis, tobe) {
+  if (!tobe) return null;
+  const P = profilePaths(asis), L = filesIn(path.join(path.resolve(tobe), '.harness'));
+  if (await fs.stat(P.profile).catch(() => null) || !(await fs.stat(L.profile).catch(() => null))) return null;
+  const meta = JSON.parse(await fs.readFile(L.meta, 'utf8').catch(() => 'null'));
+  if (meta?.asis && path.resolve(meta.asis) !== path.resolve(asis)) return null;
+  await fs.mkdir(P.dir, { recursive: true });
+  for (const k of ['profile', 'prev', 'meta', 'fpMd', 'fpJson']) await fs.copyFile(L[k], P[k]).catch(() => {});
+  return L.profile;
+}
+
+/* ---------- 이름 있는 프레임워크·라이브러리 단서 (있으면 참고, 없어도 지문은 동작) ---------- */
+const MARKERS = [
+  ['NEXCORE', /nexcore/i], ['eGovFrame', /egovframe/i], ['Anyframe', /anyframe/i], ['DevOn', /\bdevon/i], ['ProFrame', /proframe/i],
+  ['Spring MVC', /org\.springframework\.web/], ['Spring', /org\.springframework/], ['Struts 1', /org\.apache\.struts\.(action|tiles)/], ['Struts 2', /org\.apache\.struts2|com\.opensymphony\.xwork2/],
+  ['iBatis', /com\.ibatis|<sqlMap\b|sqlMapClient/], ['MyBatis', /org\.apache\.ibatis|<mapper\s+namespace/], ['JPA/Hibernate', /org\.hibernate|javax\.persistence|jakarta\.persistence/],
+  ['Tiles', /org\.apache\.tiles|tiles-definitions/], ['SiteMesh', /sitemesh/i], ['JSTL', /java\.sun\.com\/jsp\/jstl|jakarta\.tags\.core/],
+  ['jQuery', /jquery/i], ['Nexacro', /nexacro|\.xfdl\b/i], ['MiPlatform/XPlatform', /miplatform|xplatform|tobesoft/i], ['WebSquare', /websquare|inswave/i],
+  ['IBSheet', /ibsheet/i], ['RealGrid', /realgrid/i], ['AUIGrid', /auigrid/i], ['Dhtmlx', /dhtmlx/i], ['JEUS', /\bjeus\b/i], ['WebLogic', /weblogic/i],
+];
+const STATIC_EXT = new Set(['js', 'css', 'png', 'gif', 'jpg', 'jpeg', 'svg', 'ico', 'bmp', 'webp', 'woff', 'woff2', 'ttf', 'eot', 'otf', 'map', 'swf', 'mp3', 'mp4', 'pdf', 'xls', 'xlsx', 'doc', 'docx', 'ppt', 'pptx', 'hwp', 'zip', 'txt', 'csv', 'java', 'length', 'value', 'val', 'html']);
+const ANNO_SKIP = new Set(['Override', 'SuppressWarnings', 'Deprecated', 'FunctionalInterface', 'SafeVarargs']);
+const CALL_SKIP = new Set(['function', 'return', 'typeof', 'alert', 'confirm', 'parseInt', 'parseFloat', 'setTimeout', 'setInterval', 'String', 'Number', 'Array', 'Object', 'Date', 'Math', 'JSON', 'console', 'document', 'window', 'jQuery', 'escape', 'unescape', 'encodeURIComponent', 'decodeURIComponent', 'isNaN', 'eval', 'switch', 'catch', 'while', 'Boolean', 'RegExp', 'Error']);
+
+/** 이름별로 세고 첫 예시 파일을 기억하는 집계기 */
+function tally() {
+  const m = new Map();
+  return {
+    add(key, file, n = 1) { if (!key) return; const e = m.get(key) || { n: 0, files: 0, ex: file, last: null }; e.n += n; if (e.last !== file) { e.files++; e.last = file; } m.set(key, e); },
+    top(k = 20, by = 'files') { return [...m.entries()].sort((a, b) => b[1][by] - a[1][by] || b[1].n - a[1].n).slice(0, k).map(([key, e]) => ({ key, n: e.n, files: e.files, ex: e.ex })); },
+    get size() { return m.size; },
+  };
+}
+
+const stripVer = s => s.replace(/[-_]v?\d[\w.]*$/, '');
+const topDir = rel => rel.split(/[\\/]/).slice(0, 2).join('/');
+const isFragment = rel => /(^|\/)(include|includes|inc|common|layout|layouts|tiles|decorators?|fragment|frame)s?\//i.test(rel) || /(^|\/)_|[_-]inc\.|\.(jspf|inc)$/i.test(rel);
+const isVendorJs = rel => /(\.min\.js$|jquery|bootstrap|lodash|moment|vendor|lib\/|libs\/|plugins?\/|external\/)/i.test(rel);
+
+/**
+ * AS-IS를 훑어 프레임워크 단서를 모은다. LLM 없이 몇 초 안에 끝난다.
+ * @returns {{ json: object, md: string }}
+ */
+export async function fingerprint(root, onProgress = () => {}, { focus = [] } = {}) {
+  const files = []; const extCount = {}; const dirFiles = {};
+  async function go(dir) {
+    let ents; try { ents = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (files.length >= MAX_FILES) return;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) await go(p); continue; }
+      if (!e.isFile()) continue;
+      const rel = path.relative(root, p).split(path.sep).join('/');
+      const ext = path.extname(e.name).toLowerCase() || '(없음)';
+      extCount[ext] = (extCount[ext] || 0) + 1;
+      const td = topDir(path.dirname(rel) === '.' ? '(루트)' : path.dirname(rel));
+      (dirFiles[td] ||= {})[ext] = (dirFiles[td][ext] || 0) + 1;
+      files.push({ rel, abs: p, ext });
+    }
+  }
+  await go(root);
+  onProgress(`파일 ${files.length}개${files.length >= MAX_FILES ? ' (상한 도달, 일부만)' : ''}`);
+
+  const T = {
+    imports: tally(), supers: tally(), annos: tally(), sigs: tally(),
+    taglibs: tally(), includes: tally(), scripts: tally(), urls: tally(), jsCalls: tally(),
+    xml: tally(), webxml: tally(), jars: tally(), deps: tally(), markers: tally(),
+  };
+  const jsps = [];
+
+  let read = 0;
+  for (const f of files) {
+    const base = path.basename(f.rel);
+    if (f.ext === '.jar') { T.jars.add(stripVer(base.replace(/\.jar$/i, '')), f.rel); continue; }
+    if (!TEXT_EXT.has(f.ext)) continue;
+    let s;
+    try {
+      const h = await fs.open(f.abs, 'r');
+      try { const buf = Buffer.alloc(MAX_READ); const { bytesRead } = await h.read(buf, 0, MAX_READ, 0); s = buf.subarray(0, bytesRead).toString('utf8'); }
+      finally { await h.close(); }
+    } catch { continue; }
+    if (++read % 2000 === 0) onProgress(`읽는 중 ${read}개…`);
+
+    for (const [name, re] of MARKERS) if (re.test(s) || re.test(f.rel)) T.markers.add(name, f.rel);
+
+    if (f.ext === '.java') {
+      for (const m of s.matchAll(/^\s*import\s+(?:static\s+)?([\w.]+)\s*;/gm)) {
+        const pkg = m[1]; if (pkg.startsWith('java.')) continue;
+        T.imports.add(pkg.split('.').slice(0, 3).join('.'), f.rel);
+      }
+      for (const m of s.matchAll(/\b(?:class|interface)\s+\w+(?:<[^>{]*>)?\s+extends\s+([\w.]+)/g)) T.supers.add('extends ' + m[1].split('.').pop(), f.rel);
+      for (const m of s.matchAll(/\bimplements\s+([\w.,\s<>]+?)\s*\{/g)) for (const t of m[1].split(',')) { const n = t.replace(/<.*$/, '').trim().split('.').pop(); if (n) T.supers.add('implements ' + n, f.rel); }
+      for (const m of s.matchAll(/@([A-Z]\w+)/g)) if (!ANNO_SKIP.has(m[1])) T.annos.add('@' + m[1], f.rel);
+      // public 메서드 파라미터 타입 모양 — 프레임워크 고유의 요청/응답 객체가 여기서 드러난다
+      for (const m of s.matchAll(/public\s+(?:static\s+)?(?:final\s+)?([\w.<>\[\], ?]+?)\s+\w+\s*\(([^)]*)\)\s*(?:throws\s+[\w.,\s]+)?\{/g)) {
+        const params = m[2].trim(); if (!params) continue;
+        const types = params.split(',').map(p => p.trim().replace(/^(final\s+)?/, '').replace(/@\w+(\([^)]*\))?\s*/g, '').split(/\s+/).slice(0, -1).join(' ').replace(/<.*>/, '<…>')).filter(Boolean);
+        if (types.length && types.every(t => !/^(String|int|long|boolean|Integer|Long|double|Object|Map|List)(<…>)?(\[\])?$/.test(t))) T.sigs.add(`${m[1].split('.').pop().replace(/<.*>/, '<…>')} (${types.join(', ')})`, f.rel);
+      }
+    }
+
+    if (['.jsp', '.jspf', '.inc', '.tag', '.html', '.htm'].includes(f.ext)) {
+      if (f.ext === '.jsp') jsps.push({ rel: f.rel, size: s.length });
+      for (const m of s.matchAll(/<%@\s*taglib\s[^%]*?uri\s*=\s*["']([^"']+)["'][^%]*?prefix\s*=\s*["']([^"']+)["']/g)) T.taglibs.add(`${m[2]}: ${m[1]}`, f.rel);
+      for (const m of s.matchAll(/<%@\s*taglib\s[^%]*?prefix\s*=\s*["']([^"']+)["'][^%]*?(?:uri|tagdir)\s*=\s*["']([^"']+)["']/g)) T.taglibs.add(`${m[1]}: ${m[2]}`, f.rel);
+      for (const m of s.matchAll(/<%@\s*page\s[^%]*?import\s*=\s*["']([^"']+)["']/g)) for (const c of m[1].split(',')) { const pkg = c.trim(); if (pkg && !pkg.startsWith('java.')) T.imports.add(pkg.split('.').slice(0, 3).join('.'), f.rel); }
+      for (const m of s.matchAll(/<%@\s*include\s+file\s*=\s*["']([^"']+)["']|<jsp:include\s+page\s*=\s*["']([^"'<]+)["']|<c:import\s+url\s*=\s*["']([^"'$]+)["']/g)) T.includes.add(m[1] || m[2] || m[3], f.rel);
+      for (const m of s.matchAll(/<script[^>]+src\s*=\s*["']([^"']+)["']/gi)) T.scripts.add(m[1].replace(/\?.*$/, '').replace(/<%=?[^%]*%>|\$\{[^}]*\}/g, '…').split('/').slice(-2).join('/'), f.rel);
+    }
+    if (['.jsp', '.jspf', '.inc', '.js', '.html', '.htm', '.xjs', '.xfdl'].includes(f.ext) && !isVendorJs(f.rel)) {
+      // 화면에서 서버를 부르는 URL 모양 (확장자별) + 자주 부르는 함수 — 공통 통신 함수가 보통 여기서 드러난다
+      // 확장자를 미리 정하지 않는다: 정적 파일만 빼고 문자열 끝 확장자를 센다 (*.do, *.act, *.nx …)
+      for (const m of s.matchAll(/["'`]([^"'`\s()]*\.([A-Za-z]{2,6}))(?:\?[^"'`]*)?["'`]/g)) { const e = m[2].toLowerCase(); if (!STATIC_EXT.has(e) && !/^[\w$]+(\.[\w$]+){2,}$/.test(m[1])) T.urls.add('*.' + e, f.rel); }
+      for (const m of s.matchAll(/(?<![\w$.])([a-zA-Z_$][\w$]{3,}(?:\.[a-zA-Z_$][\w$]*)?)\s*\(/g)) { const n = m[1]; const head = n.split('.')[0]; if (!CALL_SKIP.has(head) && !/^(if|for|function)$/.test(n)) T.jsCalls.add(n, f.rel); }
+    }
+
+    if (f.ext === '.xml' || f.ext === '.tld') {
+      const body = s.replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->/g, '');
+      const doctype = body.match(/<!DOCTYPE\s+[\w:.-]+\s+PUBLIC\s+["']([^"']+)["']/i)?.[1];
+      const root = body.replace(/<!DOCTYPE[\s\S]*?>/i, '').match(/<([\w:.-]+)[\s>]/)?.[1];
+      const ns = body.match(/<[\w:.-]+[^>]*\sxmlns\s*=\s*["']([^"']+)["']/)?.[1];
+      if (root) T.xml.add(`<${root}>${doctype ? `  DOCTYPE "${doctype}"` : ns ? `  xmlns="${ns}"` : ''}`, f.rel);
+      if (base === 'web.xml') {
+        for (const m of s.matchAll(/<(servlet-class|filter-class|listener-class)>\s*([^<\s]+)\s*</g)) T.webxml.add(`${m[1]}: ${m[2]}`, f.rel);
+        for (const m of s.matchAll(/<url-pattern>\s*([^<\s]+)\s*</g)) T.webxml.add(`url-pattern: ${m[1]}`, f.rel);
+      }
+      if (base === 'pom.xml') for (const m of s.matchAll(/<groupId>([^<]+)<\/groupId>\s*<artifactId>([^<]+)<\/artifactId>/g)) T.deps.add(`${m[1]}:${m[2]}`, f.rel);
+    }
+    if (f.ext === '.gradle') for (const m of s.matchAll(/["']([\w.-]+):([\w.-]+):[^"']+["']/g)) T.deps.add(`${m[1]}:${m[2]}`, f.rel);
+  }
+  onProgress(`텍스트 파일 ${read}개 분석`);
+
+  // 샘플 JSP: 조각(include·layout) 빼고, 크기 분위수 + 서로 다른 폴더에서 고른다
+  // 스캔 대상 폴더가 있으면 그 안의 화면에서 고른다 (없으면 전체)
+  const inFocus = rel => !focus.length || focus.some(d => rel === d || rel.startsWith(d + '/'));
+  const allPages = jsps.filter(j => !isFragment(j.rel));
+  const pages = (allPages.some(j => inFocus(j.rel)) ? allPages.filter(j => inFocus(j.rel)) : allPages).sort((a, b) => a.size - b.size);
+  const samples = []; const seenDir = new Set();
+  for (const q of [0.5, 0.75, 0.9, 0.3, 0.6, 0.95, 0.4, 0.8]) {
+    if (!pages.length || samples.length >= 6) break;
+    let i = Math.min(pages.length - 1, Math.floor(pages.length * q));
+    for (let k = 0; k < pages.length && (seenDir.has(path.dirname(pages[i].rel)) || samples.includes(pages[i].rel)); k++) i = (i + 1) % pages.length;
+    if (!samples.includes(pages[i].rel)) { samples.push(pages[i].rel); seenDir.add(path.dirname(pages[i].rel)); }
+  }
+
+  const json = {
+    root, createdAt: Date.now(), files: files.length, textFilesRead: read, truncated: files.length >= MAX_FILES,
+    extensions: Object.entries(extCount).sort((a, b) => b[1] - a[1]).slice(0, 25),
+    dirs: Object.entries(dirFiles).map(([d, ex]) => [d, Object.values(ex).reduce((a, b) => a + b, 0), Object.entries(ex).sort((a, b) => b[1] - a[1]).slice(0, 4)]).sort((a, b) => b[1] - a[1]).slice(0, 25),
+    markers: T.markers.top(30), imports: T.imports.top(35), supers: T.supers.top(30), signatures: T.sigs.top(15), annotations: T.annos.top(20),
+    taglibs: T.taglibs.top(15), includes: T.includes.top(15), scripts: T.scripts.top(15), urls: T.urls.top(12), jsCalls: T.jsCalls.top(25),
+    xml: T.xml.top(25), webxml: T.webxml.top(25), jars: T.jars.top(40), deps: T.deps.top(40),
+    jsp: { total: jsps.length, pages: pages.length, samples }, focus,
+  };
+  return { json, md: fingerprintMd(json) };
+}
+
+function fingerprintMd(j) {
+  const L = [];
+  const sec = (title, rows, fmt) => { if (!rows?.length) return; L.push(`\n## ${title}`); for (const r of rows) L.push('- ' + fmt(r)); };
+  const cnt = r => `${r.key} — 파일 ${r.files}개 · 예: \`${r.ex}\``;
+  L.push(`# AS-IS 지문 (하네스 자동 추출)`, `루트: ${j.root}`, `파일 ${j.files}개${j.truncated ? ' (상한 도달, 일부만)' : ''} · 텍스트 ${j.textFilesRead}개 분석 · JSP ${j.jsp.total}개(조각 제외 ${j.jsp.pages}개)`);
+  L.push(`확장자: ${j.extensions.map(([e, n]) => `${e} ${n}`).join(', ')}`);
+  sec('폴더 (상위 2단계, 파일 많은 순)', j.dirs, ([d, n, ex]) => `${d} — ${n}개 (${ex.map(([e, c]) => `${e} ${c}`).join(', ')})`);
+  sec('이름 있는 프레임워크·라이브러리 단서 (문자열이 나온 파일 수)', j.markers, r => `${r.key} — ${r.files}개 · 예: \`${r.ex}\``);
+  sec('import 상위 패키지 (java.* 제외)', j.imports, cnt);
+  sec('상속·구현 (기반 클래스가 곧 계층 구조)', j.supers, cnt);
+  sec('자주 나오는 public 메서드 시그니처 (요청/응답 객체 모양)', j.signatures, cnt);
+  sec('어노테이션', j.annotations, cnt);
+  sec('XML 종류 (루트 요소 · DOCTYPE/네임스페이스)', j.xml, cnt);
+  sec('web.xml', j.webxml, r => `${r.key}`);
+  sec('JSP taglib', j.taglibs, cnt);
+  sec('JSP include 대상', j.includes, cnt);
+  sec('화면 script src', j.scripts, cnt);
+  sec('화면에서 쓰는 URL 확장자', j.urls, r => `${r.key} — 파일 ${r.files}개 · 예: \`${r.ex}\``);
+  sec('화면 JS에서 자주 부르는 함수 (공통 통신·유틸 후보)', j.jsCalls, cnt);
+  sec('라이브러리 jar', j.jars, r => `${r.key}`);
+  sec('빌드 의존성', j.deps, r => `${r.key}`);
+  if (j.focus?.length) L.push(`\n## 주 이관 대상 폴더\n${j.focus.map(d => `- \`${d}/\``).join('\n')}\n같은 이름의 파일이 다른 폴더에도 있을 수 있다. 샘플 JSP는 이 폴더에서 골랐다.`);
+  if (j.jsp.samples.length) { L.push('\n## 추적용 샘플 JSP (크기·폴더 분산)'); for (const s of j.jsp.samples) L.push(`- \`${s}\``); }
+  return L.join('\n') + '\n';
+}
+
+/* ---------- 프로필 검증: 형식·분량·근거 경로를 코드로 확인 ---------- */
+export const PROFILE_SECTIONS = ['프레임워크 식별', '구조와 호출 흐름', '의존성 찾는 법', 'AS-IS → TO-BE 대응표', '공통 처리', '추적 예시', '주의·미확인'];
+export const PROFILE_LIMIT = { warn: 12000, max: 20000, minCited: 3 };
+const PATH_EXT = /\.(java|jsp|jspf|inc|tag|tld|xml|js|properties|sql|xfdl|xjs|html?|gradle)$/i;
+
+/** 백틱으로 감싼 파일 경로 후보 중 AS-IS에 실제로 있는 것 / 없는 것. TO-BE 파일(`TO-BE:…`)은 세지 않는다 */
+export async function citedPaths(text, asis) {
+  const cands = new Set();
+  for (const m of String(text || '').matchAll(/`([^`\s]+)`/g)) {
+    let p = m[1].replace(/:\d+(-\d+)?$/, '').replace(/[),.;]+$/, '');
+    if (/^TO-BE:/i.test(p) || /[*?{}$<>|]|^https?:/.test(p) || !PATH_EXT.test(p)) continue; // 확장자로 끝나는 것만 파일 경로로 본다
+    cands.add(p);
+  }
+  const found = [], missing = [];
+  for (const p of cands) {
+    const rel = asis && p.startsWith(asis) ? path.relative(asis, p) : p.replace(/^\/+/, '');
+    const abs = asis ? path.resolve(asis, rel) : '';
+    const ok = !!asis && (abs === asis || abs.startsWith(asis + path.sep)) && await fs.stat(abs).then(s => s.isFile(), () => false);
+    (ok ? found : missing).push(p);
+  }
+  return { found, missing };
+}
+
+/**
+ * md 문서 공통 검증: 섹션 제목(## 1. ~ ## n.), 분량, 백틱 근거 경로가 AS-IS에 실제로 있는지.
+ * spec: { sections: 이름 배열, warn, max, minCited, what: '프로필'|'노트'|… }
+ */
+export async function validateDoc(text, asis, spec) {
+  const { sections, warn, max, minCited = 0, what = '문서' } = spec;
+  const errors = [], warnings = [];
+  if (!text?.trim()) return { ok: false, errors: [`${what} 파일이 비어 있습니다`], warnings, cited: 0, found: 0, chars: 0 };
+  sections.forEach((name, i) => {
+    if (!new RegExp(`^##\\s*${i + 1}\\.`, 'm').test(text)) errors.push(`섹션 없음: "## ${i + 1}. ${name}"`);
+  });
+  const chars = text.length;
+  if (chars > max) errors.push(`너무 김: ${chars}자 (최대 ${max}자${spec.maxWhy ? ` — ${spec.maxWhy}` : ''})`);
+  else if (chars > warn) warnings.push(`깁니다: ${chars}자 (권장 ${warn}자 이내)`);
+  // 백틱 안의 파일 경로가 AS-IS에 실제로 있는지 — LLM이 코드를 안 보고 지어낸 문서를 걸러 낸다
+  const { found, missing } = await citedPaths(text, asis);
+  if (found.length < minCited) errors.push(`근거 파일 경로 부족: AS-IS에 실제로 있는 경로가 ${found.length}개 (최소 ${minCited}개). 경로는 AS-IS 기준 상대 경로를 백틱으로 감싸야 합니다`);
+  if (missing.length) warnings.push(`AS-IS에 없는 경로 ${missing.length}개: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? ' …' : ''}`);
+  return { ok: !errors.length, errors, warnings, cited: found.length + missing.length, found: found.length, chars };
+}
+
+export const validateProfile = (text, asis) => validateDoc(text, asis, {
+  sections: PROFILE_SECTIONS, ...PROFILE_LIMIT, what: '프로필', maxWhy: '매 파일 작업의 컨텍스트에 들어갑니다',
+});
+
+/* ---------- 학습 노트·라운드 요약 검증 (학습 모드) ---------- */
+export const NOTE_SECTIONS = ['요약', 'include 구성', '서버 호출 목록', '호출 사슬', '데이터', 'TO-BE 설계안', '프로필과 다른 점·새로 알게 된 것', '미확인'];
+export const NOTE_LIMIT = { warn: 8000, max: 15000, minCited: 2 };
+export const SUMMARY_SECTIONS = ['대상', '새로 알게 된 것', '프로필 변경', '규칙 문서 제안', '다음 라운드 추천', '미확인·충돌'];
+export const SUMMARY_LIMIT = { warn: 10000, max: 20000, minCited: 0 };
+export const validateNote = (text, asis) => validateDoc(text, asis, { sections: NOTE_SECTIONS, ...NOTE_LIMIT, what: '노트' });
+export const validateSummary = (text, asis) => validateDoc(text, asis, { sections: SUMMARY_SECTIONS, ...SUMMARY_LIMIT, what: '요약' });
+
+/* ---------- BE 인계 문서 검증 (코드 작성 BE 단계 → FE 단계) ---------- */
+export const HANDOFF_SECTIONS = ['API', '타입', '화면 동작', '퍼블리싱 화면', 'TODO·미확인'];
+export const HANDOFF_LIMIT = { warn: 10000, max: 15000 };
+/**
+ * 섹션 ## 1.~## 5., 분량, 백틱 경로. 인계 문서에는 TO-BE(backend 파일)와 AS-IS(화면 동작 근거) 경로가 섞여 있어
+ * 어느 쪽에든 있으면 확인된 것으로 본다. TO-BE에 실제로 있는 경로(만든 Controller·DTO)가 하나도 없으면 실패
+ */
+export async function validateHandoff(text, asis, tobe) {
+  const v = await validateDoc(text, asis, { sections: HANDOFF_SECTIONS, ...HANDOFF_LIMIT, minCited: 0, what: '인계 문서', maxWhy: 'FE 작업 프롬프트에 그대로 들어갑니다' });
+  if (!text?.trim()) return v;
+  const inAsis = await citedPaths(text, asis), inTobe = await citedPaths(text, tobe);
+  const tobeSet = new Set(inTobe.found);
+  const missing = inAsis.missing.filter(p => !tobeSet.has(p));
+  v.warnings = v.warnings.filter(w => !w.startsWith('AS-IS에 없는 경로'));
+  if (!inTobe.found.length) v.errors.push('TO-BE에 실제로 있는 파일 경로가 없습니다. 1·2번에 만든 Controller·DTO 경로를 TO-BE 기준 상대 경로로 백틱에 넣어야 합니다');
+  if (missing.length) v.warnings.push(`AS-IS·TO-BE 어디에도 없는 경로 ${missing.length}개: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? ' …' : ''}`);
+  Object.assign(v, { ok: !v.errors.length, found: inAsis.found.length + inTobe.found.length, tobeFound: inTobe.found.length, cited: inAsis.found.length + inTobe.found.length + missing.length });
+  return v;
+}
+
+/** AS-IS의 프로필 상태 (화면 표시·작업 생성용). legacyTobe를 주면 예전 위치의 프로필을 가져온다 */
+export async function readProfile(asis, legacyTobe = '') {
+  const importedFrom = await importLegacyProfile(asis, legacyTobe).catch(() => null);
+  const P = profilePaths(asis);
+  const text = await fs.readFile(P.profile, 'utf8').catch(() => null);
+  const meta = JSON.parse(await fs.readFile(P.meta, 'utf8').catch(() => 'null'));
+  const fpExists = await fs.stat(P.fpMd).then(() => true, () => false);
+  const base = { rel: P.rel, path: P.profile, meta, fingerprint: fpExists, ...(importedFrom && { importedFrom }) };
+  if (text == null) return { exists: false, ...base };
+  const st = await fs.stat(P.profile);
+  return {
+    exists: true, ...base, text, updatedAt: st.mtimeMs,
+    asisMatches: !meta?.asis || path.resolve(meta.asis) === path.resolve(asis),
+    validation: await validateProfile(text, path.resolve(asis)),
+  };
+}

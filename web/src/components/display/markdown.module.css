@@ -1,0 +1,34 @@
+.md {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--mantine-color-text);
+  word-break: break-word;
+
+  & h1 { font-size: 20px; margin: 4px 0 12px; }
+  & h2 { font-size: 16px; margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--mantine-color-default-border); }
+  & h3 { font-size: 14px; margin: 14px 0 6px; }
+  & p, & ul, & ol { margin: 6px 0; }
+  & ul, & ol { padding-left: 22px; }
+  & li + li { margin-top: 2px; }
+  & li:has(> input[type='checkbox']) { list-style: none; margin-left: -20px; }
+  & table { border-collapse: collapse; margin: 8px 0; font-size: 12.5px; display: block; overflow-x: auto; max-width: 100%; }
+  & th, & td { border: 1px solid var(--mantine-color-default-border); padding: 4px 8px; text-align: left; vertical-align: top; }
+  & th { background: var(--mantine-color-default-hover); font-weight: 600; }
+  & code { font: 12px var(--mantine-font-family-monospace); background: var(--mantine-color-default-hover); border-radius: 4px; padding: 1px 4px; }
+  & pre { background: var(--mantine-color-default-hover); border: 1px solid var(--mantine-color-default-border); border-radius: var(--mantine-radius-md); padding: 8px 10px; overflow: auto; }
+  & pre code { background: none; padding: 0; white-space: pre; }
+  & blockquote { margin: 8px 0; padding: 2px 12px; border-left: 3px solid var(--mantine-color-default-border); color: var(--mantine-color-dimmed); }
+}
+
+.pathLink {
+  font: 12px var(--mantine-font-family-monospace);
+  background: var(--mantine-color-blue-light);
+  color: var(--mantine-color-blue-light-color);
+  border: 0;
+  border-radius: 4px;
+  padding: 1px 4px;
+  cursor: pointer;
+  text-decoration: underline dotted;
+
+  &:hover { text-decoration: underline; }
+}

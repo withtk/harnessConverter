@@ -1,0 +1,115 @@
+/* 사이드바 아코디언: 섹션마다 둥근 카드, 머리줄은 엷은 바탕색 */
+.item.item {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+  overflow: hidden;
+  transition: border-color 120ms, box-shadow 120ms;
+
+  & + :global(.mantine-Accordion-item) {
+    margin-top: 8px;
+  }
+
+  &[data-active] {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  }
+}
+
+/* 머리줄: 엷은 회청색 바탕 — 펼치면 아래 본문과 얇은 선으로 나눈다 */
+.head {
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+  background: var(--mantine-color-gray-0);
+  transition: background 120ms;
+
+  &:hover {
+    background: var(--mantine-color-gray-1);
+  }
+
+  :global([data-mantine-color-scheme='dark']) & {
+    background: var(--mantine-color-dark-6);
+
+    &:hover {
+      background: var(--mantine-color-dark-5);
+    }
+  }
+
+  [data-active] > & {
+    border-bottom: 1px solid var(--mantine-color-default-border);
+  }
+}
+
+.control.control {
+  background: transparent;
+
+  &:hover {
+    background: transparent;
+  }
+}
+
+.control.control {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 번호 원 — 접힘: 회색 / 펼침: 하늘색 */
+.no {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--mantine-color-gray-7);
+  background: var(--mantine-color-gray-3);
+  transition: color 120ms, background 120ms;
+
+  [data-active] & {
+    color: var(--mantine-color-white);
+    background: var(--mantine-color-blue-4);
+  }
+
+  :global([data-mantine-color-scheme='dark']) & {
+    color: var(--mantine-color-dark-1);
+    background: var(--mantine-color-dark-4);
+  }
+
+  :global([data-mantine-color-scheme='dark']) [data-active] & {
+    color: var(--mantine-color-dark-9);
+    background: var(--mantine-color-blue-3);
+  }
+}
+
+.label {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.summary {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+
+  /* 펼쳤을 때는 본문에 다 보이므로 요약을 숨긴다 */
+  [data-active] & {
+    display: none;
+  }
+}
+
+.help {
+  flex: none;
+  display: inline-flex;
+}

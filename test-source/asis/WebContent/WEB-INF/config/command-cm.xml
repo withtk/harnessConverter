@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 공통 팝업 (menuId 없음 = 권한 체크 안 함). 데이터는 전부 SAP RFC -->
+<command-config module="cm">
+  <action path="/cm/materialSearchPop.do" class="com.erp.cm.command.CommonPopupCommand" method="materialSearchPop"
+          forward="/cm/popup/materialSearchPop.jsp"/>
+  <action path="/cm/vendorSearchPop.do"   class="com.erp.cm.command.CommonPopupCommand" method="vendorSearchPop"
+          forward="/cm/popup/vendorSearchPop.jsp"/>
+  <action path="/cm/customerSearch.do"    class="com.erp.cm.command.CommonPopupCommand" method="customerSearch"
+          type="ajax"/>
+  <action path="/cm/costCenterList.do"    class="com.erp.cm.command.CommonPopupCommand" method="costCenterList"
+          type="ajax"/>
+</command-config>

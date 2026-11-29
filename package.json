@@ -1,0 +1,12 @@
+{
+  "name": "jsp-harness",
+  "private": true,
+  "type": "module",
+  "workspaces": ["web"],
+  "scripts": {
+    "dev": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "typecheck": "npm run typecheck -w web",
+    "start": "node server/server.mjs"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "llm": {
+    "enabled": false,
+    "provider": "ollama",
+    "baseUrl": "http://localhost:11434",
+    "token": "",
+    "model": "",
+    "fastModel": "",
+    "subagentModel": "",
+    "timeoutMs": 600000,
+    "maxOutput": 32000,
+    "noTraffic": true,
+    "extraEnv": ""
+  }
+}

@@ -1,0 +1,78 @@
+.scrollPane {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-default-hover);
+  overflow: auto;
+  margin: 0;
+  padding: 8px 10px;
+  font: 12px/1.55 var(--mantine-font-family-monospace);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.kv {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 13px;
+}
+
+.kvLabel {
+  flex: none;
+  min-width: 56px;
+  color: var(--mantine-color-dimmed);
+}
+
+.kvBody {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kvValue,
+.kvHint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kvBody {
+  flex: 1;
+}
+
+/* wrap: 폭이 모자라면 말줄임 대신 줄바꿈 */
+.kv[data-wrap] .kvValue,
+.kv[data-wrap] .kvHint {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.kvHint {
+  font-size: 11px;
+  color: var(--mantine-color-dimmed);
+}
+
+.diffRow {
+  display: flex;
+  white-space: pre-wrap;
+  word-break: break-all;
+
+  &[data-op='+'] { background: var(--mantine-color-green-light); color: var(--mantine-color-green-light-color); }
+  &[data-op='-'] { background: var(--mantine-color-red-light); color: var(--mantine-color-red-light-color); text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+}
+
+.diffMark {
+  flex: none;
+  width: 16px;
+  user-select: none;
+  opacity: 0.7;
+}
+
+.diffText {
+  flex: 1;
+  min-width: 0;
+}

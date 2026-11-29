@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- PM(설비보전) 모듈 URL 매핑. ErpFrontServlet 이 기동 시 command-*.xml 을 모두 읽는다.
+     type="ajax" 이면 forward 없이 ctx.setResult() 값을 JSON 으로 응답한다. -->
+<command-config module="pm">
+  <!-- 설비 마스터 -->
+  <action path="/pm/equipList.do"     class="com.erp.pm.command.EquipmentCommand" method="equipList"
+          forward="/pm/equip/equipList.jsp" menuId="PM0101"/>
+  <action path="/pm/equipSave.do"     class="com.erp.pm.command.EquipmentCommand" method="equipSave"
+          type="ajax" menuId="PM0101"/>
+
+  <!-- 작업지시 -->
+  <action path="/pm/woList.do"        class="com.erp.pm.command.WorkOrderCommand" method="woList"
+          forward="/pm/wo/woList.jsp" menuId="PM0201"/>
+  <action path="/pm/woRegistForm.do"  class="com.erp.pm.command.WorkOrderCommand" method="woRegistForm"
+          forward="/pm/wo/woRegist.jsp" menuId="PM0201"/>
+  <action path="/pm/woRegist.do"      class="com.erp.pm.command.WorkOrderCommand" method="woRegist"
+          forward="redirect:/pm/woList.do" menuId="PM0201"/>
+  <action path="/pm/woComplete.do"    class="com.erp.pm.command.WorkOrderCommand" method="woComplete"
+          type="ajax" menuId="PM0201"/>
+
+  <!-- SAP 설비 동기화 (RFC Z_PM_EQUIP_LIST → 웹 DB) -->
+  <action path="/pm/equipSync.do"     class="com.erp.pm.command.EquipSyncCommand" method="equipSync"
+          forward="/pm/equip/equipSync.jsp" menuId="PM0301"/>
+  <action path="/pm/equipSyncRun.do"  class="com.erp.pm.command.EquipSyncCommand" method="equipSyncRun"
+          type="ajax" menuId="PM0301"/>
+</command-config>

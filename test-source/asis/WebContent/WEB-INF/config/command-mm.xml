@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MM(자재/구매) 모듈. 데이터는 전부 SAP RFC (BaseRfcDao), DB 접근 없음 -->
+<command-config module="mm">
+  <!-- 자재 조회 -->
+  <action path="/mm/materialList.do"        class="com.erp.mm.command.MaterialCommand" method="materialList"
+          forward="/mm/material/materialList.jsp" menuId="MM0101"/>
+  <action path="/mm/materialDetail.do"      class="com.erp.mm.command.MaterialCommand" method="materialDetail"
+          forward="/mm/material/materialDetail.jsp" menuId="MM0101"/>
+  <action path="/mm/materialZFieldSave.do"  class="com.erp.mm.command.MaterialCommand" method="materialZFieldSave"
+          type="ajax" menuId="MM0101"/>
+
+  <!-- 구매요청 -->
+  <action path="/mm/prList.do"     class="com.erp.mm.command.PurchaseReqCommand" method="prList"
+          forward="/mm/pr/prList.jsp" menuId="MM0201"/>
+  <action path="/mm/prForm.do"     class="com.erp.mm.command.PurchaseReqCommand" method="prForm"
+          forward="/mm/pr/prRegist.jsp" menuId="MM0201"/>
+  <action path="/mm/prSave.do"     class="com.erp.mm.command.PurchaseReqCommand" method="prSave"
+          type="ajax" menuId="MM0201"/>
+  <action path="/mm/prDelete.do"   class="com.erp.mm.command.PurchaseReqCommand" method="prDelete"
+          type="ajax" menuId="MM0201"/>
+  <action path="/mm/stockCheck.do" class="com.erp.mm.command.PurchaseReqCommand" method="stockCheck"
+          type="ajax" menuId="MM0201"/>
+
+  <!-- 구매입고 -->
+  <action path="/mm/grList.do"     class="com.erp.mm.command.GoodsReceiptCommand" method="grList"
+          forward="/mm/gr/grList.jsp" menuId="MM0301"/>
+  <action path="/mm/grCreate.do"   class="com.erp.mm.command.GoodsReceiptCommand" method="grCreate"
+          type="ajax" menuId="MM0301"/>
+  <action path="/mm/grCancel.do"   class="com.erp.mm.command.GoodsReceiptCommand" method="grCancel"
+          type="ajax" menuId="MM0301"/>
+</command-config>

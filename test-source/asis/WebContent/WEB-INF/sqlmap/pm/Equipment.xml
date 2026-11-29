@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="pm.equipment">
+
+  <typeAlias alias="dataMap" type="com.erp.fw.data.DataMap"/>
+
+  <sql id="equipListWhere">
+    FROM PM_EQUIP_M E, CM_DEPT D
+    WHERE E.MGR_DEPT_CD = D.DEPT_CD(+)
+      AND E.PLANT_CD = #plantCd#
+      AND E.USE_YN = 'Y'
+    <isNotEmpty prepend="AND" property="equipNm">
+      E.EQUIP_NM LIKE '%' || #equipNm# || '%'
+    </isNotEmpty>
+    <isNotEmpty prepend="AND" property="equipTypeCd">
+      E.EQUIP_TYPE_CD = #equipTypeCd#
+    </isNotEmpty>
+    <isNotEmpty prepend="AND" property="statusCd">
+      E.STATUS_CD = #statusCd#
+    </isNotEmpty>
+  </sql>
+
+  <select id="selectEquipList" parameterClass="dataMap" resultClass="dataMap">
+    SELECT * FROM (
+      SELECT ROWNUM RN, A.* FROM (
+        SELECT E.EQUIP_NO, E.EQUIP_NM,
+               E.EQUIP_TYPE_CD, FN_CODE_NM('PM001', E.EQUIP_TYPE_CD) AS EQUIP_TYPE_NM,
+               E.STATUS_CD, FN_CODE_NM('PM002', E.STATUS_CD) AS STATUS_NM,
+               E.LOCATION, D.DEPT_NM AS MGR_DEPT_NM,
+               TO_CHAR(E.INSTALL_DT, 'YYYY-MM-DD') AS INSTALL_DT,
+               E.PM_CYCLE_DAY,
+               TO_CHAR(E.LAST_PM_DT + E.PM_CYCLE_DAY, 'YYYY-MM-DD') AS NEXT_PM_DT
+        <include refid="equipListWhere"/>
+        ORDER BY E.EQUIP_NO
+      ) A WHERE ROWNUM &lt;= #_endRow#
+    ) WHERE RN &gt;= #_startRow#
+  </select>
+
+  <select id="selectEquipListCount" parameterClass="dataMap" resultClass="int">
+    SELECT COUNT(*) <include refid="equipListWhere"/>
+  </select>
+
+  <select id="selectEquipPopList" parameterClass="dataMap" resultClass="dataMap">
+    SELECT E.EQUIP_NO, E.EQUIP_NM, FN_CODE_NM('PM001', E.EQUIP_TYPE_CD) AS EQUIP_TYPE_NM, E.LOCATION
+      FROM PM_EQUIP_M E
+     WHERE E.PLANT_CD = #plantCd#
+       AND E.USE_YN = 'Y'
+       AND ROWNUM &lt;= 100
+    <isNotEmpty prepend="AND" property="keyword">
+      (E.EQUIP_NO LIKE #keyword# || '%' OR E.EQUIP_NM LIKE '%' || #keyword# || '%')
+    </isNotEmpty>
+     ORDER BY E.EQUIP_NO
+  </select>
+
+  <select id="selectEquip" parameterClass="dataMap" resultClass="dataMap">
+    SELECT E.*, D.DEPT_NM AS MGR_DEPT_NM, FN_CODE_NM('PM001', E.EQUIP_TYPE_CD) AS EQUIP_TYPE_NM
+      FROM PM_EQUIP_M E, CM_DEPT D
+     WHERE E.MGR_DEPT_CD = D.DEPT_CD(+)
+       AND E.EQUIP_NO = #equipNo#
+  </select>
+
+  <insert id="insertEquip" parameterClass="dataMap">
+    <selectKey keyProperty="equipNo" resultClass="string">
+      SELECT 'EQ' || LPAD(SEQ_PM_EQUIP.NEXTVAL, 6, '0') FROM DUAL
+    </selectKey>
+    INSERT INTO PM_EQUIP_M (EQUIP_NO, PLANT_CD, EQUIP_NM, EQUIP_TYPE_CD, STATUS_CD, LOCATION,
+                            MGR_DEPT_CD, INSTALL_DT, PM_CYCLE_DAY, USE_YN, REG_ID, REG_DT)
+    VALUES (#equipNo#, #plantCd#, #equipNm#, #equipTypeCd#, '10', #location#,
+            #mgrDeptCd#, TO_DATE(#installDt#, 'YYYY-MM-DD'), #pmCycleDay#, 'Y', #loginUserId#, SYSDATE)
+  </insert>
+
+  <update id="updateEquip" parameterClass="dataMap">
+    UPDATE PM_EQUIP_M
+       SET EQUIP_NM = #equipNm#, EQUIP_TYPE_CD = #equipTypeCd#, LOCATION = #location#,
+           MGR_DEPT_CD = #mgrDeptCd#, PM_CYCLE_DAY = #pmCycleDay#,
+           UPD_ID = #loginUserId#, UPD_DT = SYSDATE
+     WHERE EQUIP_NO = #equipNo#
+  </update>
+
+  <!-- 상태: 10 가동 / 20 고장 / 30 정비중 / 90 폐기 (공통코드 PM002) -->
+  <update id="updateEquipStatus" parameterClass="dataMap">
+    UPDATE PM_EQUIP_M
+       SET STATUS_CD = #statusCd#,
+           <isEqual property="statusCd" compareValue="10">LAST_PM_DT = SYSDATE,</isEqual>
+           UPD_ID = #loginUserId#, UPD_DT = SYSDATE
+     WHERE EQUIP_NO = #equipNo#
+  </update>
+
+  <insert id="insertEquipHist" parameterClass="dataMap">
+    INSERT INTO PM_EQUIP_HIST (EQUIP_NO, HIST_SEQ, HIST_TYPE, SNAPSHOT, REG_ID, REG_DT)
+    SELECT EQUIP_NO, NVL((SELECT MAX(HIST_SEQ) FROM PM_EQUIP_HIST WHERE EQUIP_NO = #equipNo#), 0) + 1,
+           #histType#, EQUIP_NM || '|' || EQUIP_TYPE_CD || '|' || STATUS_CD || '|' || LOCATION, #loginUserId#, SYSDATE
+      FROM PM_EQUIP_M WHERE EQUIP_NO = #equipNo#
+  </insert>
+
+  <!-- SAP 동기화 (EquipSyncCommand). SAP_EQUNR 은 18자리 0채움 그대로 저장 -->
+  <select id="selectEquipBySapNo" parameterClass="dataMap" resultClass="dataMap">
+    SELECT EQUIP_NO, SAP_EQUNR, NVL(SYNC_HASH, '-') AS SYNC_HASH
+      FROM PM_EQUIP_M
+     WHERE PLANT_CD = #plantCd#
+       AND SAP_EQUNR = #sapEqunr#
+  </select>
+
+  <update id="mergeEquipFromSap" parameterClass="dataMap">
+    MERGE INTO PM_EQUIP_M T
+    USING (SELECT #plantCd# PLANT_CD, #sapEqunr# SAP_EQUNR FROM DUAL) S
+       ON (T.PLANT_CD = S.PLANT_CD AND T.SAP_EQUNR = S.SAP_EQUNR)
+    WHEN MATCHED THEN UPDATE SET
+         EQUIP_NM = #equipNm#, EQUIP_TYPE_CD = #equipTypeCd#, LOCATION = #location#,
+         MGR_DEPT_CD = #mgrDeptCd#, INSTALL_DT = TO_DATE(#installDt#, 'YYYY-MM-DD'),
+         SYNC_HASH = #syncHash#, SYNC_DT = SYSDATE, UPD_ID = #loginUserId#, UPD_DT = SYSDATE
+    WHEN NOT MATCHED THEN INSERT
+         (EQUIP_NO, PLANT_CD, SAP_EQUNR, EQUIP_NM, EQUIP_TYPE_CD, STATUS_CD, LOCATION, MGR_DEPT_CD,
+          INSTALL_DT, PM_CYCLE_DAY, USE_YN, SYNC_HASH, SYNC_DT, REG_ID, REG_DT)
+    VALUES ('EQ' || TO_CHAR(SYSDATE, 'YYMM') || LPAD(SEQ_PM_EQUIP.NEXTVAL, 5, '0'), #plantCd#, #sapEqunr#,
+          #equipNm#, #equipTypeCd#, '10', #location#, #mgrDeptCd#,
+          TO_DATE(#installDt#, 'YYYY-MM-DD'), 30, 'Y', #syncHash#, SYSDATE, #loginUserId#, SYSDATE)
+  </update>
+</sqlMap>

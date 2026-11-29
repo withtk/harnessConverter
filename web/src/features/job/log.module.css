@@ -1,0 +1,16 @@
+.sys,
+.dim {
+  color: var(--mantine-color-dimmed);
+}
+.dim {
+  opacity: 0.8;
+}
+.err {
+  color: var(--mantine-color-error);
+}
+.tool {
+  color: var(--mantine-primary-color-filled);
+}
+.res {
+  color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-5));
+}

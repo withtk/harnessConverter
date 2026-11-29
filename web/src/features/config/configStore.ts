@@ -1,0 +1,166 @@
+import { create } from 'zustand';
+import type { AnalyzeInput, CodePhase, CreateJobInput, LearnInput, MergeInput } from '@/api/types';
+import { storage } from '@/lib/storage';
+import { toNumber } from '@/lib/format';
+import { DEFAULT_ANALYZE_PROMPT, DEFAULT_BE_PROMPT, DEFAULT_FE_PROMPT, DEFAULT_LEARN_FILE_PROMPT, DEFAULT_LEARN_MERGE_PROMPT } from './defaultPrompt';
+import { findPreset, type PresetId } from './presets';
+
+/** 화면 입력값 전체 — 브라우저(localStorage 'jspharness.cfg')에 저장. 이전 HTML 버전과 같은 키·형태 */
+export interface HarnessConfig {
+  asis: string;
+  tobe: string;
+  exts: string;
+  /** 스캔 대상 폴더 (AS-IS 기준, 쉼표 구분). 비우면 AS-IS 전체 */
+  scanDirs: string;
+  context: string;
+  rules: string;
+  /** 공통 규칙에 붙일 파일·폴더 */
+  preset: PresetId;
+  command: string;
+  stdin: boolean;
+  cwd: 'tobe' | 'asis';
+  concurrency: number | string;
+  timeoutMin: number | string;
+  /** 코드 작성 BE 단계 검증 명령 (예전 이름 그대로) */
+  verify: string;
+  /** 코드 작성 FE 단계 검증 명령 */
+  feVerify: string;
+  /** 코드 작성 BE 단계 지시 (backend + 인계 문서) */
+  bePrompt: string;
+  /** 코드 작성 FE 단계 지시 (인계 문서·확인된 backend → frontend) */
+  fePrompt: string;
+  /** AS-IS 분석(프로필 작성) 지시 */
+  analyzePrompt: string;
+  /** 이관 실행마다 AS-IS 프로필(콘솔 .profiles/…/asis-profile.md)을 컨텍스트에 강제로 포함 */
+  useProfile: boolean;
+  /** 학습 모드: 파일별 학습 노트 지시 */
+  learnFilePrompt: string;
+  /** 학습 모드: 종합(프로필 개정안 + 라운드 요약) 지시 */
+  learnMergePrompt: string;
+  /** 코드 작성: 기준 구현 (역할: 경로, 줄마다) → {{reference}} */
+  reference: string;
+  /** 코드 작성: JSP → 퍼블리싱 화면 매핑 (줄마다) → 그 JSP 줄만 {{screen}} */
+  screenMap: string;
+}
+
+const harnessDefaults = () => {
+  const p = findPreset('claude')!;
+  return {
+    preset: p.id, command: p.command, stdin: p.stdin, cwd: p.cwd, bePrompt: DEFAULT_BE_PROMPT, fePrompt: DEFAULT_FE_PROMPT, analyzePrompt: DEFAULT_ANALYZE_PROMPT,
+    learnFilePrompt: DEFAULT_LEARN_FILE_PROMPT, learnMergePrompt: DEFAULT_LEARN_MERGE_PROMPT,
+  };
+};
+
+/** 스캔 대상 폴더 기본값 — 사무실 AS-IS의 주 이관 대상 */
+const DEFAULT_SCAN_DIRS = 'apx3';
+
+const DEFAULTS: HarnessConfig = {
+  asis: '', tobe: '', exts: '.jsp', scanDirs: DEFAULT_SCAN_DIRS, context: '', rules: '',
+  ...harnessDefaults(),
+  concurrency: 1, timeoutMin: 30, verify: '', feVerify: '', useProfile: true, reference: '', screenMap: '',
+};
+
+/** 이 칸이 생기기 전·직후에 저장된 설정은 비어 있으니 한 번만 기본값을 넣는다. 그 뒤에 직접 비운 것은 그대로 둔다 */
+function scanDirsWithDefault(v: unknown): string {
+  const s = String(v ?? '');
+  if (storage.get('scanDirsDefaulted', false)) return s;
+  storage.set('scanDirsDefaulted', true);
+  return s.trim() ? s : DEFAULT_SCAN_DIRS;
+}
+
+function load(): HarnessConfig {
+  const saved = storage.get<Partial<HarnessConfig> | null>('cfg', null);
+  if (!saved) return DEFAULTS;
+  // 예전 한 번에 이관하던 지시(prompt)는 BE·FE로 나뉘면서 쓰지 않는다 — 새 기본값으로 시작
+  const { prompt: _old, ...rest } = saved as Partial<HarnessConfig> & { prompt?: string };
+  const c = { ...DEFAULTS, ...rest };
+  return {
+    ...c,
+    stdin: !!c.stdin,
+    cwd: c.cwd === 'asis' ? 'asis' : 'tobe',
+    preset: findPreset(c.preset) ? c.preset : 'custom',
+    bePrompt: c.bePrompt || DEFAULT_BE_PROMPT,
+    fePrompt: c.fePrompt || DEFAULT_FE_PROMPT,
+    feVerify: String(c.feVerify ?? ''),
+    analyzePrompt: c.analyzePrompt || DEFAULT_ANALYZE_PROMPT,
+    learnFilePrompt: c.learnFilePrompt || DEFAULT_LEARN_FILE_PROMPT,
+    learnMergePrompt: c.learnMergePrompt || DEFAULT_LEARN_MERGE_PROMPT,
+    reference: String(c.reference ?? ''),
+    screenMap: String(c.screenMap ?? ''),
+    scanDirs: scanDirsWithDefault(c.scanDirs),
+    useProfile: c.useProfile !== false,
+  };
+}
+
+interface ConfigState {
+  cfg: HarnessConfig;
+  update: (patch: Partial<HarnessConfig>) => void;
+  /** 프리셋 고르기 — 명령·stdin·cwd 를 채운다 */
+  applyPreset: (id: PresetId) => void;
+  /** 명령을 직접 고치면 프리셋은 '직접 입력'으로 */
+  editCommand: (command: string) => void;
+  resetHarness: () => void;
+}
+
+export const useConfigStore = create<ConfigState>()(set => ({
+  cfg: load(),
+  update: patch => set(s => ({ cfg: { ...s.cfg, ...patch } })),
+  applyPreset: id =>
+    set(s => {
+      const p = findPreset(id);
+      if (!p || p.id === 'custom') return { cfg: { ...s.cfg, preset: id } };
+      return { cfg: { ...s.cfg, preset: id, command: p.command, stdin: p.stdin, cwd: p.cwd } };
+    }),
+  editCommand: command => set(s => ({ cfg: { ...s.cfg, command, preset: 'custom' } })),
+  resetHarness: () => set(s => ({ cfg: { ...s.cfg, ...harnessDefaults() } })),
+}));
+
+useConfigStore.subscribe(s => storage.set('cfg', s.cfg));
+
+/** 입력 컴포넌트에 value/onChange 로 바로 펼칠 수 있는 바인딩 */
+export function useConfigField<K extends keyof HarnessConfig>(key: K) {
+  const value = useConfigStore(s => s.cfg[key]);
+  const update = useConfigStore(s => s.update);
+  return { value, onChange: (v: HarnessConfig[K]) => update({ [key]: v } as Partial<HarnessConfig>) };
+}
+
+/** 실행 옵션 숫자 정리 (입력칸이 비어 있을 수 있음) */
+export const runOptions = (c: HarnessConfig) => ({
+  concurrency: Math.min(8, Math.max(1, toNumber(c.concurrency, 1))),
+  timeoutMin: Math.max(0, toNumber(c.timeoutMin, 0)),
+});
+
+/** 코드 작성: 단계마다 지시·검증 명령이 다르다 */
+export const toJobInput = (c: HarnessConfig, files: string[], phase: CodePhase): CreateJobInput => ({
+  asis: c.asis, tobe: c.tobe, command: c.command, stdin: c.stdin, cwd: c.cwd,
+  phase, prompt: phase === 'fe' ? c.fePrompt : c.bePrompt, verify: phase === 'fe' ? c.feVerify : c.verify,
+  rules: c.rules, scanDirs: c.scanDirs, context: c.context,
+  ...runOptions(c),
+  files,
+  useProfile: c.useProfile,
+  reference: c.reference,
+  screenMap: c.screenMap,
+});
+
+/** 학습 라운드: 같은 하네스 명령, 프롬프트는 파일별·종합 두 개. 프로필은 지금처럼 {{context}}에 자동 포함 */
+export const toLearnInput = (c: HarnessConfig, files: string[]): LearnInput => ({
+  asis: c.asis, tobe: c.tobe, command: c.command, stdin: c.stdin, cwd: 'tobe',
+  filePrompt: c.learnFilePrompt, mergePrompt: c.learnMergePrompt,
+  rules: c.rules, scanDirs: c.scanDirs, context: c.context, verify: '',
+  ...runOptions(c),
+  files,
+  useProfile: c.useProfile,
+});
+
+/** 종합만 다시 실행 */
+export const toMergeInput = (c: HarnessConfig): MergeInput => {
+  const { files: _f, filePrompt: _p, ...rest } = toLearnInput(c, []);
+  return rest;
+};
+
+/** 분석은 같은 하네스로, 프롬프트만 분석용으로 */
+export const toAnalyzeInput = (c: HarnessConfig): AnalyzeInput => ({
+  asis: c.asis, tobe: c.tobe, command: c.command, stdin: c.stdin, cwd: c.cwd,
+  prompt: c.analyzePrompt, rules: c.rules, scanDirs: c.scanDirs, context: c.context, verify: '',
+  ...runOptions(c),
+});

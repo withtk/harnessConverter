@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="pm.workorder">
+
+  <typeAlias alias="dataMap" type="com.erp.fw.data.DataMap"/>
+
+  <!-- 작업지시 상태(PM003): 10 등록 / 20 진행 / 30 완료 / 99 취소 -->
+  <select id="selectWoList" parameterClass="dataMap" resultClass="dataMap">
+    SELECT W.WO_NO, W.EQUIP_NO, E.EQUIP_NM,
+           W.WO_TYPE_CD, FN_CODE_NM('PM004', W.WO_TYPE_CD) AS WO_TYPE_NM,
+           W.WO_STATUS_CD, FN_CODE_NM('PM003', W.WO_STATUS_CD) AS WO_STATUS_NM,
+           W.TITLE, U.USER_NM AS WORKER_NM,
+           TO_CHAR(W.PLAN_DT, 'YYYY-MM-DD') AS PLAN_DT,
+           TO_CHAR(W.DONE_DT, 'YYYY-MM-DD') AS DONE_DT,
+           (SELECT COUNT(*) FROM PM_WO_PART P WHERE P.WO_NO = W.WO_NO) AS PART_CNT
+      FROM PM_WO_H W, PM_EQUIP_M E, CM_USER U
+     WHERE W.EQUIP_NO = E.EQUIP_NO
+       AND W.WORKER_ID = U.USER_ID(+)
+       AND W.PLANT_CD = #plantCd#
+       AND W.PLAN_DT BETWEEN TO_DATE(#fromDt#, 'YYYY-MM-DD') AND TO_DATE(#toDt#, 'YYYY-MM-DD')
+    <isNotEmpty prepend="AND" property="woStatusCd">
+       W.WO_STATUS_CD = #woStatusCd#
+    </isNotEmpty>
+    <isNotEmpty prepend="AND" property="equipNo">
+       W.EQUIP_NO = #equipNo#
+    </isNotEmpty>
+     ORDER BY W.PLAN_DT DESC, W.WO_NO DESC
+  </select>
+
+  <select id="selectWo" parameterClass="dataMap" resultClass="dataMap">
+    SELECT * FROM PM_WO_H WHERE WO_NO = #woNo#
+  </select>
+
+  <insert id="insertWoHeader" parameterClass="dataMap">
+    <selectKey keyProperty="woNo" resultClass="string">
+      SELECT 'WO' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(SEQ_PM_WO.NEXTVAL, 5, '0') FROM DUAL
+    </selectKey>
+    INSERT INTO PM_WO_H (WO_NO, PLANT_CD, EQUIP_NO, WO_TYPE_CD, WO_STATUS_CD, TITLE, CONTENTS,
+                         WORKER_ID, PLAN_DT, REG_ID, REG_DT)
+    VALUES (#woNo#, #plantCd#, #equipNo#, #woTypeCd#, '20', #title#, #contents#,
+            #workerId#, TO_DATE(#planDt#, 'YYYY-MM-DD'), #loginUserId#, SYSDATE)
+  </insert>
+
+  <insert id="insertWoPart" parameterClass="dataMap">
+    INSERT INTO PM_WO_PART (WO_NO, SEQ, PART_CD, PART_QTY, REG_ID, REG_DT)
+    VALUES (#woNo#, #seq#, #partCd#, #partQty#, #loginUserId#, SYSDATE)
+  </insert>
+
+  <update id="updateWoComplete" parameterClass="dataMap">
+    UPDATE PM_WO_H
+       SET WO_STATUS_CD = '30', DONE_DT = SYSDATE, RESULT = #result#,
+           UPD_ID = #loginUserId#, UPD_DT = SYSDATE
+     WHERE WO_NO = #woNo#
+       AND WO_STATUS_CD = '20'
+  </update>
+</sqlMap>

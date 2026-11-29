@@ -1,0 +1,31 @@
+.split {
+  display: grid;
+  grid-template-columns: minmax(260px, 38%) 1fr;
+  gap: 12px;
+  min-width: 0;
+
+  & > * {
+    min-width: 0;
+  }
+
+  /* Mantine md 경계(62em). $변수는 편집기 CSS 검사에서 오류로 보여 값을 직접 쓴다 */
+  @media (max-width: 62em) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--mantine-color-dimmed);
+  margin: 22px 0 6px;
+
+  &:first-child {
+    margin-top: 0;
+  }
+}

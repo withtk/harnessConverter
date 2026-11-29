@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- QM(품질) 모듈. 검사로트·결과·사용결정 모두 사내 Z RFC -->
+<command-config module="qm">
+  <action path="/qm/inspList.do"        class="com.erp.qm.command.InspectionCommand" method="inspList"
+          forward="/qm/insp/inspList.jsp" menuId="QM0101"/>
+  <action path="/qm/inspResultForm.do"  class="com.erp.qm.command.InspectionCommand" method="inspResultForm"
+          forward="/qm/insp/inspResult.jsp" menuId="QM0101"/>
+  <action path="/qm/inspResultSave.do"  class="com.erp.qm.command.InspectionCommand" method="inspResultSave"
+          type="ajax" menuId="QM0101"/>
+  <action path="/qm/usageDecision.do"   class="com.erp.qm.command.InspectionCommand" method="usageDecision"
+          type="ajax" menuId="QM0101"/>
+</command-config>

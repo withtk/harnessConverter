@@ -1,0 +1,13 @@
+/* 알림: 사라질 때 오른쪽으로 미끄러져 나간 뒤에 높이를 줄인다.
+   Mantine 은 이동·흐려짐·높이 줄이기를 한꺼번에 해서 제자리에서 꺼지는 것처럼 보인다 */
+.toast {
+  transition-property: opacity, transform, max-height !important;
+  transition-duration: 450ms, 450ms, 200ms !important;
+  transition-delay: 0ms, 0ms, 380ms !important;
+  transition-timing-function: ease-in, cubic-bezier(0.5, 0, 0.75, 0), ease !important;
+}
+
+/* 오른쪽 아래 질문 버튼(48px + 여백)과 겹치지 않게 알림을 그 위로 */
+.toastRoot[data-position='bottom-right'] {
+  bottom: 84px !important;
+}

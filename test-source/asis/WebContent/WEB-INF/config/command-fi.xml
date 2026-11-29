@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FI(회계) 모듈. 전표는 표준 BAPI_ACC_DOCUMENT_*.
+     ※ CO 예산 현황(/co/budget/budgetStatus.jsp)은 Command 없이 JSP 에서 RFC 직접 호출이라 여기 없음 -->
+<command-config module="fi">
+  <action path="/fi/docList.do"       class="com.erp.fi.command.ExpenseCommand" method="docList"
+          forward="/fi/doc/docList.jsp" menuId="FI0101"/>
+  <action path="/fi/docDetail.do"     class="com.erp.fi.command.ExpenseCommand" method="docDetail"
+          type="ajax" menuId="FI0101"/>
+  <action path="/fi/docReverse.do"    class="com.erp.fi.command.ExpenseCommand" method="docReverse"
+          type="ajax" menuId="FI0101"/>
+  <action path="/fi/expenseForm.do"   class="com.erp.fi.command.ExpenseCommand" method="expenseForm"
+          forward="/fi/expense/expenseRegist.jsp" menuId="FI0201"/>
+  <action path="/fi/expenseCheck.do"  class="com.erp.fi.command.ExpenseCommand" method="expenseCheck"
+          type="ajax" menuId="FI0201"/>
+  <action path="/fi/expensePost.do"   class="com.erp.fi.command.ExpenseCommand" method="expensePost"
+          type="ajax" menuId="FI0201"/>
+</command-config>

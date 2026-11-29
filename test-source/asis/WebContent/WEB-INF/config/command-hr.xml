@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- HR(인사/근태) 모듈. JCo3 (com.erp.fw.rfc.jco3.JCo3Executor) — HR 전용 SAP 클라이언트 300 -->
+<command-config module="hr">
+  <action path="/hr/attendList.do"    class="com.erp.hr.command.AttendCommand" method="attendList"
+          forward="/hr/attend/attendList.jsp" menuId="HR0101"/>
+  <action path="/hr/attendSave.do"    class="com.erp.hr.command.AttendCommand" method="attendSave"
+          type="ajax" menuId="HR0101"/>
+  <action path="/hr/attendCancel.do"  class="com.erp.hr.command.AttendCommand" method="attendCancel"
+          type="ajax" menuId="HR0101"/>
+</command-config>
