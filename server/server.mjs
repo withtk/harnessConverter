@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { IS_WIN, killTree, resolveCommand, shellCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
+import { IS_WIN, isWinSystemDir, killTree, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, shellCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
 import { citedPaths, fingerprint, profilePaths, readProfile, validateHandoff, validateNote, validateProfile, validateSummary } from './analyze.mjs';
 
 // 이 파일은 server/ 아래에 있다. .runs/·.settings.json·web/dist·scripts/ 는 프로젝트 루트 기준
@@ -44,7 +44,8 @@ function parseEnvLines(s) {
   }
   return out;
 }
-const buildEnv = () => ({ ...process.env, ...parseEnvLines(settings.extraEnv) });
+// 출력은 화면 로그로만 보므로 터미널 색 코드를 끈다 (Windows 에서 ←[31m 같은 기호로 보임). 사용자가 직접 정했으면 그 값
+const buildEnv = () => ({ NO_COLOR: '1', FORCE_COLOR: '0', ...process.env, ...parseEnvLines(settings.extraEnv) });
 
 
 /* ---------- Claude Code 가 쓰는 LLM 알아내기 ---------- */
@@ -76,30 +77,29 @@ async function readJson(file) {
 }
 function claudeVersion(env) {
   return new Promise(resolve => {
-    let s = '', p;
+    const s = outputCollector();
+    let p;
     try { p = spawnCommand(['claude', '--version'], { env }); } catch (e) { return resolve({ ok: false, text: e.message }); }
     const timer = setTimeout(() => killTree(p), 15000);
-    p.stdout.on('data', c => s += c); p.stderr.on('data', c => s += c);
+    p.stdout.on('data', s.push); p.stderr.on('data', s.push);
     p.on('error', e => { clearTimeout(timer); resolve({ ok: false, text: e.code === 'ENOENT' ? 'claude 명령을 찾을 수 없습니다 (설치: npm i -g @anthropic-ai/claude-code)' : e.message }); });
-    p.on('close', code => { clearTimeout(timer); resolve({ ok: code === 0, text: s.trim().slice(0, 200) }); });
+    p.on('close', code => { clearTimeout(timer); resolve({ ok: code === 0, text: s.text().trim().slice(0, 200) }); });
   });
 }
 
 // 설정에 모델이 없으면 Claude Code 가 계정 기본값을 고른다 — claude -p 의 첫 init 이벤트에서 실제 모델명을 읽고 바로 끈다
 function probeClaudeModel(cwd, env) {
   return new Promise(resolve => {
-    let p, buf = '', done = false;
+    let p, done = false;
     const finish = v => { if (done) return; done = true; clearTimeout(timer); killTree(p); resolve(v); };
     try {
       p = spawnCommand(['claude', '-p', 'ok', '--output-format', 'stream-json', '--verbose', '--max-turns', '1'], { cwd: cwd || os.homedir(), env });
     } catch { return resolve(null); }
     const timer = setTimeout(() => finish(null), 20000);
-    p.stdout.on('data', c => {
-      buf += c;
-      for (const l of buf.split(/\r?\n/).slice(0, -1)) {
-        try { const j = JSON.parse(l); if (j.type === 'system' && j.subtype === 'init') return finish(j.model || null); } catch {}
-      }
+    const lines = lineSplitter(l => {
+      try { const j = JSON.parse(l); if (j.type === 'system' && j.subtype === 'init') finish(j.model || null); } catch {}
     });
+    p.stdout.on('data', lines.push);
     p.stdin.end();
     p.on('error', () => finish(null));
     p.on('close', () => finish(null));
@@ -157,7 +157,8 @@ function testClaude(cwd) {
   return new Promise(resolve => {
     const t0 = Date.now();
     const out = { model: null, apiKeySource: null, ok: false, text: '', ms: 0 };
-    let p, buf = '', err = '';
+    let p;
+    const err = outputCollector();
     const args = ['-p', 'Reply with exactly: ok', '--output-format', 'stream-json', '--verbose', '--max-turns', '1'];
     try { p = spawnCommand(['claude', ...args], { cwd: cwd || os.homedir(), env: buildEnv() }); } catch (e) { return resolve({ ...out, text: e.message }); }
     const timer = setTimeout(() => { out.text = '3분 안에 응답이 없어 중단했습니다'; killTree(p); }, 180000);
@@ -166,13 +167,14 @@ function testClaude(cwd) {
       if (j.type === 'system' && j.subtype === 'init') { out.model = j.model || null; out.apiKeySource = j.apiKeySource || null; }
       if (j.type === 'result') { out.ok = !j.is_error && j.subtype === 'success'; out.text = String(j.result ?? j.subtype ?? '').slice(0, 300); }
     };
-    p.stdout.on('data', c => { buf += c; const parts = buf.split(/\r?\n/); buf = parts.pop(); parts.forEach(onLine); });
-    p.stderr.on('data', c => { err += c; });
+    const lines = lineSplitter(onLine);
+    p.stdout.on('data', lines.push);
+    p.stderr.on('data', err.push);
     p.stdin.end();
     p.on('error', e => { clearTimeout(timer); resolve({ ...out, text: e.code === 'ENOENT' ? 'claude 명령을 찾을 수 없습니다' : e.message }); });
     p.on('close', code => {
-      clearTimeout(timer); if (buf) onLine(buf);
-      if (!out.text) out.text = err.trim().slice(0, 300) || `종료 코드 ${code}`;
+      clearTimeout(timer); lines.flush();
+      if (!out.text) out.text = err.text().trim().slice(0, 300) || `종료 코드 ${code}`;
       resolve({ ...out, ms: Date.now() - t0 });
     });
   });
@@ -210,8 +212,10 @@ const send = (res, code, body, type = 'application/json') => {
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 };
 async function readBody(req) {
-  let s = '';
-  for await (const c of req) { s += c; if (s.length > 2e6) throw new Error('요청이 너무 큽니다'); }
+  // 청크를 모았다가 한 번에 UTF-8 로 (청크 경계에서 한글이 잘려 깨지지 않게)
+  const parts = []; let n = 0;
+  for await (const c of req) { parts.push(c); n += c.length; if (n > 6e6) throw new Error('요청이 너무 큽니다'); }
+  const s = Buffer.concat(parts).toString('utf8');
   return s ? JSON.parse(s) : {};
 }
 // 모르는 치환자는 빈 문자열로 (문서에 {{note}} 같은 글자가 남지 않게). unknown 을 주면 이름을 모아 실행 로그에 경고한다
@@ -686,8 +690,7 @@ function runProc(job, t, run, cwd, input, timeoutMin) {
     try { p = spawnResolved(run, { cwd, env: job.env, detached: true }); }
     catch (e) { logLine(job, t, 'err', e.message); return resolve(-1); }
     t.proc = p;
-    const splitter = s => { let buf = ''; return { push: c => { buf += c.toString('utf8'); const parts = buf.split(/\r?\n/); buf = parts.pop(); parts.forEach(l => logLine(job, t, s, l)); }, flush: () => { if (buf) logLine(job, t, s, buf); buf = ''; } }; };
-    const out = splitter('out'), err = splitter('err');
+    const out = lineSplitter(l => logLine(job, t, 'out', l)), err = lineSplitter(l => logLine(job, t, 'err', l));
     p.stdout.on('data', out.push); p.stderr.on('data', err.push);
     const timer = timeoutMin > 0 ? setTimeout(() => { logLine(job, t, 'sys', `제한 시간 ${timeoutMin}분 초과 — 종료`); t.timedOut = true; killTree(p); }, timeoutMin * 60000) : null;
     let done = false;
@@ -1133,7 +1136,8 @@ async function askHelp(b, res) {
   const t0 = Date.now();
   const out = { answer: '', ok: false, model: null, ms: 0 };
   return new Promise(resolve => {
-    let p, buf = '', err = '', timedOut = false, settled = false;
+    let p, timedOut = false, settled = false;
+    const err = outputCollector();
     const done = v => { if (settled) return; settled = true; clearTimeout(timer); fs.rm(sysFile, { force: true }).catch(() => {}); resolve(v); };
     const args = ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '12',
       '--system-prompt-file', sysFile, '--tools', HELP_TOOLS, '--allowedTools', HELP_TOOLS];
@@ -1146,13 +1150,14 @@ async function askHelp(b, res) {
       if (j.type === 'system' && j.subtype === 'init') out.model = j.model || null;
       if (j.type === 'result') { out.ok = !j.is_error && j.subtype === 'success'; out.answer = String(j.result ?? ''); if (!out.ok && !out.answer) out.answer = `응답 실패: ${j.subtype}`; }
     };
-    p.stdout.on('data', c => { buf += c; const ls = buf.split(/\r?\n/); buf = ls.pop(); ls.forEach(onLine); });
-    p.stderr.on('data', c => { err += c; });
+    const lines = lineSplitter(onLine);
+    p.stdout.on('data', lines.push);
+    p.stderr.on('data', err.push);
     p.on('error', e => done({ ...out, answer: e.code === 'ENOENT' ? 'claude 명령을 찾을 수 없습니다' : e.message, ms: Date.now() - t0 }));
     p.on('close', code => {
-      if (buf) onLine(buf);
+      lines.flush();
       if (timedOut) { out.ok = false; out.answer = `${HELP_TIMEOUT_MS / 60000}분 안에 답이 없어 중단했습니다`; }
-      if (!out.answer) out.answer = err.trim().slice(0, 500) || `종료 코드 ${code}`;
+      if (!out.answer) out.answer = err.text().trim().slice(0, 500) || `종료 코드 ${code}`;
       done({ ...out, ms: Date.now() - t0 });
     });
     p.stdin.end(helpUserPrompt({ ...b, question }));
@@ -1167,18 +1172,35 @@ async function route(req, res, url) {
   const sub = m?.[2] || '';
 
   if (req.method === 'GET' && url.pathname === '/api/fs') {
-    let p = path.resolve(url.searchParams.get('path') || DIR); // 경로가 비어 있으면 이 콘솔 프로젝트 폴더부터
+    let p = path.resolve(normalizeUserPath(url.searchParams.get('path')) || DIR); // 경로가 비어 있으면 이 콘솔 프로젝트 폴더부터
     if ((await fs.stat(p).catch(() => null))?.isFile()) p = path.dirname(p); // 파일 경로면 그 폴더부터
-    const ents = await fs.readdir(p, { withFileTypes: true });
-    const names = pred => ents.filter(pred).map(e => e.name).sort((a, b) => a.localeCompare(b));
+    const ents = await fs.readdir(p, { withFileTypes: true }).catch(e => {
+      throw new Error(e.code === 'ENOENT' ? `폴더가 없습니다: ${p}` : e.code === 'EPERM' || e.code === 'EACCES' ? `이 폴더를 열 권한이 없습니다: ${p}` : e.message);
+    });
+    // 바로가기 폴더(Windows 정션·심볼릭 링크, OneDrive 등)는 Dirent 로는 폴더로 안 보이므로 따라가서 확인
+    const kinds = await Promise.all(ents.map(async e => {
+      if (!e.isSymbolicLink()) return e.isDirectory() ? 'dir' : e.isFile() ? 'file' : null;
+      const st = await fs.stat(path.join(p, e.name)).catch(() => null);
+      return st?.isDirectory() ? 'dir' : st?.isFile() ? 'file' : null;
+    }));
+    const names = kind => ents.filter((e, i) => kinds[i] === kind).map(e => e.name).sort((a, b) => a.localeCompare(b));
     const withFiles = url.searchParams.get('files') === '1';
+    const showDir = n => (withFiles ? n !== '.git' : !n.startsWith('.')) && !(IS_WIN && isWinSystemDir(n));
     return {
       path: p, parent: path.dirname(p) !== p ? path.dirname(p) : null, sep: path.sep,
       // Windows: 드라이브 맨 위에서 다른 드라이브로 옮겨 갈 수 있게
       ...(IS_WIN && { drives: 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(d => `${d}:\\`).filter(d => fss.existsSync(d)) }),
-      dirs: names(e => e.isDirectory() && (withFiles ? e.name !== '.git' : !e.name.startsWith('.'))),
-      ...(withFiles && { files: names(e => e.isFile()) }),
+      native: nativePicker(),
+      dirs: names('dir').filter(showDir),
+      ...(withFiles && { files: names('file') }),
     };
+  }
+  // OS 기본 폴더 선택 창 (Windows 탐색기 대화상자 / macOS Finder). 서버와 브라우저가 같은 컴퓨터일 때만 의미가 있다
+  if (req.method === 'POST' && url.pathname === '/api/fs/pick') {
+    const b = await readBody(req);
+    const init = normalizeUserPath(b.init);
+    const start = init && (await fs.stat(path.resolve(init)).catch(() => null))?.isDirectory() ? path.resolve(init) : '';
+    return { path: await pickFolder(start) };
   }
   if (req.method === 'POST' && url.pathname === '/api/scan') {
     const b = await readBody(req);

@@ -282,7 +282,8 @@ claude -p … (하네스)                                ◀── 모델이 판
 
 | 메서드 | 경로 | 내용 |
 |---|---|---|
-| GET | `/api/fs` | 폴더 탐색 |
+| GET | `/api/fs` | 폴더 탐색 (Windows: 드라이브 목록, `"C:\…"` 따옴표·`C:` 처리, 정션 폴더 표시, `$Recycle.Bin` 등 시스템 폴더 숨김) |
+| POST | `/api/fs/pick` | OS 기본 폴더 선택 창 (Windows: PowerShell FolderBrowserDialog / macOS: Finder). 서버 컴퓨터에 뜸 |
 | POST | `/api/scan` | AS-IS 스캔 |
 | GET·PUT | `/api/settings` | 콘솔 추가 환경변수 |
 | GET·POST | `/api/claude/llm` `/api/claude/test` | Claude Code가 쓰는 LLM, 실제 호출 테스트 |

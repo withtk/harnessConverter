@@ -12,6 +12,8 @@ const q = (v: string) => encodeURIComponent(v);
 export const harnessApi = {
   /** withFiles: 파일도 함께 (규칙 파일 고르기) */
   listDirs: (path: string, withFiles = false) => request<DirListing>(`/api/fs?path=${q(path)}${withFiles ? '&files=1' : ''}`),
+  /** OS 기본 폴더 선택 창 (서버 컴퓨터에 뜬다). 취소하면 path: null */
+  pickFolder: (init: string) => request<{ path: string | null }>('/api/fs/pick', { init }),
   scan: (asis: string, exts: string, scanDirs: string, includeDirs: string[] = []) =>
     request<ScanResult>('/api/scan', { asis, exts, scanDirs, includeDirs }),
 

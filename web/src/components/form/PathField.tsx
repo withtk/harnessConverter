@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Group } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { FolderBrowserModal } from './FolderBrowserModal';
+import { FolderBrowserModal, stripQuotes } from './FolderBrowserModal';
 import { TextField } from './TextField';
 import type { FieldProps } from './types';
 
@@ -26,7 +26,11 @@ export function PathField({ value, onChange, ...rest }: Props) {
           value={editing || !value ? value : shortPath(value)}
           onChange={onChange}
           onFocus={() => setEditing(true)}
-          onBlur={() => setEditing(false)}
+          onBlur={() => {
+            setEditing(false);
+            // 탐색기에서 복사한 "C:\…" 의 따옴표는 입력을 마칠 때 떼어 낸다
+            if (value && stripQuotes(value) !== value) onChange(stripQuotes(value));
+          }}
           title={value || undefined}
           {...rest}
         />

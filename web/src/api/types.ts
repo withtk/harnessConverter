@@ -117,6 +117,8 @@ export interface DirListing {
   sep?: string;
   /** Windows 서버일 때만: 있는 드라이브 (C:\, D:\ …) */
   drives?: string[];
+  /** 서버 OS 의 기본 폴더 선택 창: Windows 탐색기 대화상자 / macOS Finder. 없으면 null */
+  native?: 'explorer' | 'finder' | null;
 }
 
 export interface FileContent {
