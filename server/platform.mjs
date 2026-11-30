@@ -68,15 +68,32 @@ export const envGet = (env, name) => { const k = Object.keys(env).find(k => k.to
 
 /** PATH·PATHEXT 로 Windows 실행 파일을 찾는다: 'claude' → …\npm\claude.cmd. P 는 테스트용 경로 모듈 */
 export function whichWin(cmd, env, cwd, P = path.win32) {
+  return whichWinAll(cmd, env, cwd, P)[0] ?? null;
+}
+/** PATH 순서대로 찾은 후보 전부 (앞의 것이 깨져 있으면 다음 것을 쓰려고) */
+export function whichWinAll(cmd, env, cwd, P = path.win32) {
   const exts = String(envGet(env, 'PATHEXT') || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
   const names = P.extname(cmd) ? [cmd] : exts.map(e => cmd + e.toLowerCase());
   const dirs = /[\\/]/.test(cmd) ? [P.resolve(cwd || process.cwd())]
     : String(envGet(env, 'PATH') || '').split(';').map(d => d.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean);
+  // Claude Code 네이티브 설치(install.ps1) 위치는 PATH 에 없어도 찾아본다
+  const home = envGet(env, 'USERPROFILE');
+  if (/^claude$/i.test(cmd) && home) dirs.push(P.join(home, '.local', 'bin'));
+  const out = [];
   for (const d of dirs) for (const n of names) {
     const f = P.resolve(d, n);
-    try { if (fs.statSync(f).isFile()) return f; } catch {}
+    try { if (fs.statSync(f).isFile() && !out.some(x => x.toLowerCase() === f.toLowerCase())) out.push(f); } catch {}
   }
-  return null;
+  return out;
+}
+
+/** 진짜 Windows 실행 파일인지 (MZ 헤더). npm 설치 스크립트가 안 돌면 자리만 차지하는 가짜 파일이 남는다 */
+export function isRealExe(f) {
+  try {
+    const fd = fs.openSync(f, 'r'), b = Buffer.alloc(2);
+    try { fs.readSync(fd, b, 0, 2, 0); } finally { fs.closeSync(fd); }
+    return b[0] === 0x4d && b[1] === 0x5a;
+  } catch { return false; }
 }
 
 /** npm 이 만든 .cmd 래퍼에서 실제 실행 대상(js 스크립트나 exe)을 꺼낸다. 모르는 형식이면 null */
@@ -105,20 +122,44 @@ export function resolveCommand(argv, env = process.env, cwd, o = {}) {
   const win = o.win ?? IS_WIN, P = o.P ?? path.win32;
   const [cmd, ...args] = argv;
   if (!win) return { file: cmd, args, via: null };
-  const found = whichWin(cmd, env, cwd, P);
-  if (!found || /\.(exe|com)$/i.test(found)) return { file: found || cmd, args, via: null };
-  if (/\.(cmd|bat)$/i.test(found)) {
+  const candidates = whichWinAll(cmd, env, cwd, P);
+  const broken = []; // npm 래퍼는 있는데 가리키는 실행 파일이 없거나 가짜인 것
+  for (const found of candidates) {
+    if (/\.(exe|com)$/i.test(found)) {
+      if (/\.com$/i.test(found) || isRealExe(found)) return { file: found, args, via: null };
+      broken.push({ shim: found, target: found }); continue;
+    }
+    if (!/\.(cmd|bat)$/i.test(found)) return { file: found, args, via: null };
     let target = null;
     try { target = parseCmdShim(fs.readFileSync(found, 'utf8'), P.dirname(found), P); } catch {}
-    if (target && /\.[cm]?js$/i.test(target) && fs.existsSync(target)) {
-      const localNode = P.join(P.dirname(found), 'node.exe');
-      return { file: fs.existsSync(localNode) ? localNode : process.execPath, args: [target, ...args], via: found };
+    if (target && /\.[cm]?js$/i.test(target)) {
+      if (fs.existsSync(target)) {
+        const localNode = P.join(P.dirname(found), 'node.exe');
+        return { file: fs.existsSync(localNode) ? localNode : process.execPath, args: [target, ...args], via: found };
+      }
+      broken.push({ shim: found, target }); continue;
     }
-    if (target && /\.exe$/i.test(target) && fs.existsSync(target)) return { file: target, args, via: found };
+    if (target && /\.exe$/i.test(target)) {
+      if (isRealExe(target)) return { file: target, args, via: found };
+      broken.push({ shim: found, target }); continue;
+    }
+    // 모르는 형식의 .cmd/.bat: cmd.exe 로 감싸 실행
     const line = [found, ...args].map(quoteCmdArg).join(' ');
     return { file: envGet(env, 'COMSPEC') || 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`], verbatim: true, shell: true, via: found };
   }
-  return { file: found, args, via: null };
+  if (broken.length) throw new Error(brokenInstallMessage(cmd, broken));
+  return { file: cmd, args, via: null };
+}
+
+/** 깨진 설치 안내. 대표적으로 Claude Code npm 설치에서 설치 스크립트(postinstall)가 안 돌아 bin\claude.exe 가 비어 있는 경우 */
+function brokenInstallMessage(cmd, broken) {
+  const list = broken.map(b => `${b.shim}${b.target !== b.shim ? ` → ${b.target} (${fs.existsSync(b.target) ? '실행 파일 아님' : '없음'})` : ' (실행 파일 아님)'}`).join('\n');
+  const claude = /^claude$/i.test(cmd);
+  return `${cmd} 설치가 완전하지 않아 실행할 수 없습니다:\n${list}` + (claude
+    ? '\n해결: ① npm config get ignore-scripts 가 true 면 false 로 바꾼 뒤 npm i -g @anthropic-ai/claude-code 재설치'
+      + ' ② 또는 PowerShell 에서 네이티브 설치: irm https://claude.ai/install.ps1 | iex (%USERPROFILE%\\.local\\bin\\claude.exe 를 자동으로 찾습니다)'
+      + '\n확인: 명령 프롬프트에서 claude --version 이 나와야 합니다'
+    : `\n해결: ${cmd} 를 다시 설치하세요`);
 }
 
 /** 이 명령을 Windows 에서 띄울 때의 명령줄 길이와 한도 */

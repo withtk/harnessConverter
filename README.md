@@ -232,7 +232,8 @@ TO-BE/.harness/
 
 - 셸 없이 실행(따옴표로 인자 구분). 셸이 필요하면 `/bin/sh -c '…'` (Windows: `cmd /c "…"`)
 - 서버 OS에 맞춰 자동 처리(`server/platform.mjs`):
-  - Windows: `claude` 같은 npm 전역 설치 명령(`.cmd` 래퍼)은 래퍼 안의 `node …\cli.js`를 직접 실행. 모르는 `.cmd`/`.bat`은 `cmd.exe /d /s /c`로 감싸 인자 이스케이프
+  - Windows: `claude` 같은 npm 전역 설치 명령(`.cmd` 래퍼)은 래퍼 안의 대상(`node …\cli.js` 또는 `…\bin\claude.exe`)을 직접 실행. 모르는 `.cmd`/`.bat`은 `cmd.exe /d /s /c`로 감싸 인자 이스케이프
+  - Windows: 래퍼가 가리키는 파일이 없거나 가짜면(npm 설치 스크립트가 안 돌아 `bin\claude.exe`가 빈 경우) PATH 의 다음 후보와 `%USERPROFILE%\.local\bin\claude.exe`(네이티브 설치)를 찾고, 없으면 재설치 방법을 오류로 보여 줌
   - Windows: 명령줄이 한도(약 32,000자)를 넘으면 Claude Code는 `{{prompt}}` 인자를 빼고 stdin으로 넘김(다른 하네스는 경고만 남김 → stdin 옵션 사용)
   - Windows: 명령 템플릿의 역슬래시는 따옴표 앞에서만 이스케이프(경로를 그대로 쓸 수 있게). 검증 명령은 `cmd.exe`, 중지·시간 초과는 `taskkill /T /F`로 하위 프로세스까지 종료
   - macOS·Linux: 검증 명령은 `/bin/sh -c`, 중지는 프로세스 그룹에 SIGTERM → 5초 뒤 SIGKILL
