@@ -62,6 +62,7 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 |---|---|
 | `server.mjs` | 로컬 서버(127.0.0.1:4317): 화면(`web/dist`) 제공, `/api/*`, 작업 실행·SSE 로그(`.runs/`), 학습 라운드 관리, 설정(`.settings.json`) |
 | `analyze.mjs` | AS-IS 지문 추출과 프로필·노트·요약 형식 검증. 프로필은 `.profiles/`에 저장 |
+| `archive.mjs` | 아카이브: AS-IS에서 API·SQL·RFC·JS 함수를 정적으로 뽑아 `.profiles/…/archive.json`에 저장, 태스크마다 그 화면 항목만 골라 마크다운으로 |
 | `platform.mjs` | OS별 프로세스 실행(Windows `.cmd` 래퍼, 명령줄 길이, 프로세스 트리 종료) |
 
 `.runs/`, `.profiles/`, `.settings.json`은 프로젝트 루트에 생긴다.
@@ -207,6 +208,23 @@ TO-BE/.harness/
 
 **코드 작성과 연결**: 이관 태스크마다 그 JSP의 `learn/notes/…md`가 `{{note}}`, 사이드바 기준 구현이 `{{reference}}`, 화면 매핑에서 그 JSP 줄이 `{{screen}}`으로 들어간다. 템플릿에 자리가 없는데 값이 있으면 프롬프트 끝에 붙인다. 실행 로그에 "학습 노트 포함: … (n자)" / "학습 노트: 없음 — 프로필만으로 이관합니다". 승인되지 않은 노트만으로도 코드 작성은 허용(확인창에서 경고).
 
+## 아카이브 (공통 API·SQL·RFC·JS 함수)
+
+AS-IS 하나에 화면이 수백 개여도 쓰는 API·SQL·RFC·공통 JS는 겹친다. 아카이브는 그것을 한 곳에 모아 **사람(아카이브 탭)과 LLM(태스크 프롬프트)이 같은 정보를 보게** 한다.
+
+- **만들기 (코드, LLM 없음)**: 아카이브 탭의 "아카이브 만들기", 또는 학습·코드 작성을 실행할 때 없으면 자동. `server/archive.mjs`가 소스를 훑는다
+  - API: XML 매핑(`path`+`class`/`type` 속성을 가진 요소 — 사내 프레임워크·Struts 1), Spring `@…Mapping`, web.xml 서블릿. 처리 메서드에서 서비스·DAO를 따라가며(4단계) SQL id·RFC 이름 문자열을 찾는다
+  - Request: 코드에서 꺼내는 이름(`getString("x")`·`getParameter`·`@RequestParam`) + 부르는 SQL의 `#x#`/`#{x}` + 호출하는 JSP가 보내는 키(`gfnAjax(url, { a, b })`, 쿼리 문자열) + 폼 전송이면 폼 필드. 코드가 `put("x")`으로 채우는 것은 "서버가 채움"
+  - Response: forward 화면·redirect·ajax, `setResult`/`setAttribute` 키, 메시지·오류 코드, 트랜잭션 여부
+  - SQL: iBatis `sqlMap` / MyBatis `mapper`의 구문·테이블·파라미터·원문, 부르는 DAO 메서드
+  - RFC: `Z_`·`Y_`·`BAPI_`·`RFC_` 이름. 래퍼(`new RfcParam().set(…)…; call("Z_X", p)`)와 JCo 직접(`fn.getImportParameterList().setValue(v, "I_A")`) 모두에서 Import·Structure 필드·입력/출력 테이블·Export를 뽑는다
+  - JS 함수: 공통(.js·include 조각)은 전부, 화면 함수는 2곳 이상에 같은 이름이 있을 때만(본문이 모두 같으면 "공통화 후보"). 호출자 목록(파일·줄·감싼 함수)
+- **아카이브 탭**: API·RFC·SQL·JS 함수 탭, 검색, "2곳 이상에서 쓰는 것만", 쓰는 화면 수 많은 순. 항목을 펼치면 위 정보가 한 번에 보이고, API 안에서 RFC 파라미터까지 펼쳐 보인다. `파일:줄`을 누르면 AS-IS 파일, SQL·RFC·API 이름을 누르면 그 항목으로 이동
+- **LLM에 넣기**: 학습(파일별)·코드 작성 태스크마다 **그 JSP가 부르거나 그 JSP를 보여 주는 API와 거기 걸린 SQL·RFC·공통 JS만** 마크다운으로 `{{archive}}`에 넣는다(최대 약 14,000자). 템플릿에 `{{archive}}`가 없으면 프롬프트 끝에 붙인다
+- **TO-BE 대응 (코드 작성)**: 태스크가 `TO-BE/.harness/archive/out/<JSP>.json`에 `[{ key, tobe, where }]`를 쓰면(`{{archiveOutPath}}`, 없으면 안내를 프롬프트 끝에 붙임) 끝날 때 `TO-BE/.harness/archive-tobe.json`에 합친다. 다음 화면 태스크에는 그 항목이 "**TO-BE 이미 있음 → 재사용**"으로 들어가 같은 서비스를 또 만들지 않게 한다
+- **설명 (학습 종합)**: 이번 라운드 화면이 쓰는 항목 중 2곳 이상에서 쓰이고 설명이 없는 것을 종합 태스크에 주고 `rounds/rN/archive-desc.json`에 쓰게 한다(`{{archiveDescPath}}`). **승인할 때** 콘솔 `archive-desc.json`에 반영. 아카이브 탭에서 직접 고친 설명은 LLM이 덮지 않는다
+- 저장: `.profiles/<AS-IS별>/archive.json`(정적 추출), `archive-desc.json`(설명), `TO-BE/.harness/archive-tobe.json`(TO-BE 대응)
+
 ## 문서 팝업
 
 프로필·개정안·이력·기준 패턴·학습 노트·라운드 요약·지문·AS-IS 파일을 모두 같은 팝업(980px, 높이 80vh)으로 연다.
@@ -239,6 +257,7 @@ TO-BE/.harness/
   - 스캔 결과 경로는 OS와 상관없이 `/` 구분(학습·이관 배지 기록과 맞춤)
 - 치환자: `{{prompt}}` `{{context}}` `{{asis}}` `{{tobe}}` `{{file}}`(AS-IS 기준 상대 경로) `{{fileAbs}}` `{{name}}` `{{rules}}` `{{profile}}`
 - 코드 작성: `{{note}}`(그 JSP의 학습 노트, 없으면 빈 문자열) `{{reference}}`(기준 구현) `{{screen}}`(화면 매핑의 그 JSP 줄) `{{phase}}`(`be`/`fe`) `{{handoffPath}}`(BE 인계 문서 경로) `{{handoff}}`(FE: 인계 문서 내용)
+- 아카이브: `{{archive}}`(그 화면이 쓰는 공통 항목) `{{archiveOutPath}}`(코드 작성: TO-BE 대응 JSON 쓸 곳) `{{archiveDescPath}}`(학습 종합: 설명 JSON 쓸 곳)
 - 학습: `{{notePath}}`(파일별) `{{notes}}` `{{proposedPath}}` `{{summaryPath}}` `{{profilePath}}`(종합). 공통: `{{role}}`(`file`/`merge`/`migrate`/`analyze`) `{{harness}}`(콘솔 폴더)
 - 모르는 치환자는 그대로 두지 않고 **빈 문자열**로 바꾼다(문서에 `{{…}}` 글자가 남지 않게). 대신 실행 로그에 "⚠ 알 수 없는 치환자: {{…}}" 경고
 - 기본 컨텍스트: Claude Code 프리셋은 `--append-system-prompt {{context}}`. 명령·프롬프트에 `{{context}}`가 없으면 프롬프트 앞에 자동으로 붙임
@@ -299,6 +318,9 @@ claude -p … (하네스)                                ◀── 모델이 판
 | POST | `/api/learn/rounds/:id/discard` | `{ tobe }` 버림 |
 | POST | `/api/learn/rounds/:id/merge` | 종합 태스크만 다시 실행 (종합 실패·승인 대기) |
 | GET | `/api/learn/status?tobe=&asis=` | 파일별 학습 상태(마지막 라운드), 승인 대기, 이관됨(FE 완료), `code`(파일별 BE·확인·FE 시각) |
+| GET | `/api/archive?asis=&tobe=` | 아카이브 + 설명 + TO-BE 대응. 없으면 `exists: false` |
+| POST | `/api/archive/build` | `{ asis, tobe }` 아카이브 다시 만들기(정적 추출) |
+| PUT | `/api/archive/desc` | `{ asis, key, desc }` 설명 고치기(빈 문자열이면 지움). key: `api:/x.do` `sql:ns.id` `rfc:Z_X` `js:fn` |
 | GET | `/api/doc?root=&path=&tobe=&asis=` | 문서 읽기. `root`: `tobe`(TO-BE 아래) · `profile`(콘솔 프로필 폴더) · `asis`(AS-IS 파일). 응답에 편집 가능 여부, AS-IS에 있는 백틱 경로 목록 |
 | PUT | `/api/doc` | `{ root, path, tobe, asis, content }` 저장 — `.md`만, 편집 가능한 문서만(`.harness/` 아래·프로필) |
 | POST | `/api/help/ask` | 사용법 질문 `{ question, history[], topic? }` → `{ answer, ok, model, ms }`. 요청을 끊으면 프로세스 종료 |

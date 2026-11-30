@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, shellCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
 import { citedPaths, fingerprint, profilePaths, readProfile, validateHandoff, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, readTobeMap, saveArchive, updateDesc, updateTobeMap } from './archive.mjs';
 
 // 이 파일은 server/ 아래에 있다. .runs/·.settings.json·web/dist·scripts/ 는 프로젝트 루트 기준
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -661,7 +662,8 @@ async function approveRound(tobe, asis, id, text) {
   }
   await fs.writeFile(P.profile, proposed);
   await fs.writeFile(P.meta, JSON.stringify({ ...meta, asis: a, round: r.n, approvedAt: Date.now(), source: `학습 ${r.id} 승인`, validation: v }, null, 2));
-  Object.assign(r, { status: 'approved', approvedAt: Date.now(), edited: text != null, historyPath: historyPath && posix(path.relative(P.dir, historyPath)) });
+  const descApplied = await applyArchiveDesc(tobe, a, r).catch(() => 0);
+  Object.assign(r, { status: 'approved', approvedAt: Date.now(), edited: text != null, historyPath: historyPath && posix(path.relative(P.dir, historyPath)), ...(descApplied && { archiveDescApplied: descApplied }) });
   await writeRound(tobe, r);
   return r;
 }
@@ -721,7 +723,7 @@ async function runTask(job, t) {
   const vars = { asis: c.asis, tobe: c.tobe, file: t.file, fileAbs: path.join(c.asis, t.file), name: path.basename(t.file).replace(/\.[^.]+$/, ''), rules: [String(c.rules || '').trim(), job.rulesText || ''].filter(Boolean).join('\n\n'), context: [c.context || '', scopeNote(c.scanDirs)].filter(Boolean).join('\n\n'), profile: job.profileText || '', harness: DIR, role: learn ? t.role : c.kind,
     // 모드마다 쓰지 않는 치환자도 빈 값으로 알고 있게 (알 수 없는 치환자 경고는 진짜 오타에만)
     note: '', reference: '', screen: '', notePath: '', notes: '', proposedPath: '', summaryPath: '', profilePath: '', fingerprint: '',
-    phase: c.phase || '', handoffPath: '', handoff: '' };
+    phase: c.phase || '', handoffPath: '', handoff: '', archive: '', archiveOutPath: '', archiveDescPath: '' };
   const migrate = c.kind === 'migrate';
   if (migrate) logLine(job, t, 'sys', c.phase === 'fe' ? '코드 작성 FE 단계: 확인된 backend + BE 인계 문서로 frontend 작성' : '코드 작성 BE 단계: backend + BE 인계 문서 작성 (frontend는 확인 후 FE 단계에서)');
   logLine(job, t, 'sys', `LLM: ${c.llm}`);
@@ -731,7 +733,7 @@ async function runTask(job, t) {
   if (learn && t.role === 'merge') prompt = c.mergePrompt;
   const uses = k => c.command.includes(`{{${k}}}`) || prompt.includes(`{{${k}}}`);
   const unknown = new Set();
-  let snap = null, learnOut = null, codeOut = null;
+  let snap = null, learnOut = null, codeOut = null, arch = null;
   try {
     if (analyze) {
       // 1) 코드로 지문 추출 → 2) LLM이 프로필 작성 → 3) 코드로 검증
@@ -754,12 +756,17 @@ async function runTask(job, t) {
     if (learn) learnOut = await prepareLearnTask(job, t, vars);
     else if (!analyze) codeOut = await prepareMigrateTask(job, t, vars);
     if (learn && learnOut.skip) { t.exitCode = 1; throw Object.assign(new Error(learnOut.skip), { quiet: true }); }
+    arch = !analyze ? await prepareArchive(job, t, vars, learnOut) : null;
 
     vars.prompt = fill(prompt, vars, unknown);
     // 명령·프롬프트 어디에도 {{context}}가 없으면 프롬프트 앞에 붙여서라도 전달
     if (vars.context.trim() && !uses('context')) vars.prompt = `# 프로젝트 컨텍스트\n${vars.context}\n\n${vars.prompt}`;
     // {{rules}}를 안 쓰는 템플릿이면 규칙은 프롬프트 끝에 붙인다
     if (vars.rules.trim() && !uses('rules')) vars.prompt = `${vars.prompt}\n\n# 공통 규칙\n${vars.rules}`;
+    // 아카이브: 이 화면이 쓰는 공통 항목(템플릿에 {{archive}} 가 없으면 끝에), 코드 작성은 TO-BE 대응 기록 안내, 학습 종합은 설명 요청
+    if (vars.archive && !uses('archive')) vars.prompt = `${vars.prompt}\n\n# 아카이브 — 이 화면이 쓰는 공통 항목\n${vars.archive}`;
+    if (arch?.outPath && !uses('archiveOutPath')) vars.prompt = `${vars.prompt}\n\n${ARCHIVE_OUT_GUIDE(arch.outPath)}`;
+    if (arch?.descPath && !uses('archiveDescPath')) vars.prompt = `${vars.prompt}\n\n${ARCHIVE_DESC_GUIDE(arch.descPath, arch.candidates)}`;
     // 코드 작성: 학습 노트·기준 구현·화면 매핑도 템플릿에 자리가 없으면 끝에 붙인다
     if (migrate) {
       for (const [k, title] of [['reference', '기준 구현'], ['screen', '퍼블리싱 화면'], ['note', '이 화면의 학습 노트 (학습 모드에서 만든 것)'], ['handoff', 'BE 인계 문서 (API·타입·화면 동작)']]) {
@@ -816,6 +823,7 @@ async function runTask(job, t) {
   t.status = t.stopped ? 'stopped' : t.exitCode !== 0 ? 'failed' : t.verifyCode !== null && t.verifyCode !== 0 ? 'verify-failed' : 'done';
   t.endedAt = Date.now();
   if (learn && t.role === 'file') await recordNote(job, t, learnOut);
+  if (migrate && t.status === 'done' && arch?.outPath) await recordArchiveTobe(job, t, arch);
   if (migrate && t.status === 'done') {
     await markPhase(c.tobe, t.file, job.id, c.phase);
     logLine(job, t, 'sys', c.phase === 'fe' ? '✔ FE 완료로 기록' : '✔ BE 완료로 기록 — 인계 문서와 backend를 확인하고 "BE 확인"을 누르면 FE를 실행할 수 있습니다');
@@ -823,6 +831,107 @@ async function runTask(job, t) {
   logLine(job, t, 'sys', `종료: ${t.status} (exit ${t.exitCode}${t.verifyCode !== null ? `, 검증 ${t.verifyCode}` : ''}, ${((t.endedAt - t.startedAt) / 1000).toFixed(1)}s)`);
   t.ws.end(); t.ws = null;
   emitTask(job, t); saveJob(job);
+}
+
+/* ---------- 아카이브 (server/archive.mjs) ---------- */
+const archiveOutRel = file => `.harness/archive/out/${posix(path.normalize(file))}.json`;
+const ARCHIVE_OUT_GUIDE = p => `# 아카이브 TO-BE 대응 기록
+이번에 TO-BE에 만들었거나 이미 있던 것을 재사용한 것 중 위 아카이브 항목에 대응하는 것을 이 파일에 JSON 배열로 쓴다 (없으면 []): ${p}
+[{"key": "api:/pm/woComplete.do", "tobe": "POST /api/pm/work-orders/{woNo}/complete — WorkOrderController.complete", "where": "backend/src/main/java/…/WorkOrderController.java"}]
+- key 는 api:·sql:·rfc:·js: 뒤에 아카이브에 적힌 이름 그대로
+- tobe 는 다른 화면이 재사용할 때 알아야 할 이름·시그니처, where 는 TO-BE 기준 경로`;
+const ARCHIVE_DESC_GUIDE = (p, list) => `# 아카이브 설명 (선택)
+아래는 이번 라운드 화면들이 쓰는 공통 항목 중 아직 설명이 없는 것이다. 노트에서 확실히 알게 된 항목만 이 파일에 JSON 객체로 쓴다: ${p}
+{"api:/pm/woComplete.do": {"desc": "작업지시 완료 처리 후 설비 상태를 가동으로 되돌린다", "params": {"woNo": "작업지시 번호"}}}
+- desc 는 한두 문장, params 는 의미가 분명한 요청 파라미터만 (선택)
+- 모르는 항목은 빼고 추측은 쓰지 않는다. 쓸 게 없으면 {} 를 쓴다
+${list.map(c => `- ${c.key}  (${c.label} · 화면 ${c.n}곳)`).join('\n')}`;
+
+/** 작업 생성 때: 아카이브가 없으면 만들어 둔다 (정적 추출, 수 초) */
+async function ensureArchive(asis) {
+  return (await loadArchive(asis)) || buildArchive(asis).then(async a => { await saveArchive(asis, a); return a; });
+}
+
+/** 태스크마다: 이 화면 흐름에 걸린 항목을 {{archive}} 로. 설명·TO-BE 대응은 태스크 시작 시점 최신 (같은 작업의 앞 태스크가 남긴 것 포함) */
+async function prepareArchive(job, t, vars, learnOut) {
+  const c = job.config, a = job.archive;
+  if (!a) return null;
+  const learnMerge = c.kind === 'learn' && t.role === 'merge';
+  const [desc, tobe] = await Promise.all([readDesc(c.asis), readTobeMap(c.tobe)]);
+  if (learnMerge) {
+    const files = (job.round?.notes || []).filter(n => n.ok).map(n => n.file);
+    const candidates = descCandidates(a, files, desc);
+    if (!candidates.length) { logLine(job, t, 'sys', '아카이브 설명: 이번 라운드 항목은 이미 설명이 있거나 공통 항목이 없음'); return null; }
+    const descPath = path.join(roundFiles(c.tobe, job.round.id).dir, 'archive-desc.json');
+    await fs.rm(descPath, { force: true });
+    vars.archiveDescPath = descPath;
+    if (learnOut) learnOut.descPath = descPath;
+    logLine(job, t, 'sys', `아카이브 설명 요청: 공통 항목 ${candidates.length}개 → .harness/learn/rounds/${job.round.id}/archive-desc.json (승인할 때 반영)`);
+    return { descPath, candidates };
+  }
+  const md = archiveMarkdown(a, t.file, { desc, tobe });
+  vars.archive = md.text;
+  if (!md.count) { logLine(job, t, 'sys', '아카이브: 이 화면이 쓰는 공통 항목을 찾지 못함'); return null; }
+  logLine(job, t, 'sys', `아카이브: 이 화면이 쓰는 항목 ${md.count}개 포함 (${md.text.length}자${md.reuse ? ` · TO-BE에 이미 있는 것 ${md.reuse}개` : ''})`);
+  if (c.kind !== 'migrate') return { count: md.count };
+  const outPath = inside(c.tobe, archiveOutRel(t.file));
+  await fs.mkdir(path.dirname(outPath), { recursive: true });
+  await fs.rm(outPath, { force: true });
+  vars.archiveOutPath = outPath;
+  return { count: md.count, outPath };
+}
+
+/** 코드 작성 태스크가 남긴 TO-BE 대응을 TO-BE/.harness/archive-tobe.json 에 합친다. 형식이 틀려도 태스크는 실패로 보지 않는다 */
+async function recordArchiveTobe(job, t, arch) {
+  const c = job.config;
+  const r = await readJsonOut(arch.outPath);
+  if (r.missing) { logLine(job, t, 'sys', `⚠ 아카이브 TO-BE 대응 기록이 없습니다: ${archiveOutRel(t.file)}`); return; }
+  if (r.error || !Array.isArray(r.data)) { logLine(job, t, 'sys', `⚠ 아카이브 TO-BE 대응 기록을 읽지 못했습니다 (${r.error || '배열이 아님'})`); return; }
+  const ok = [], unknown = [];
+  for (const e of r.data) {
+    const key = String(e?.key || ''), tobe = String(e?.tobe || '').trim();
+    if (!key || !tobe) continue;
+    (hasItem(job.archive, key) ? ok : unknown).push({ key, tobe: tobe.slice(0, 500), where: String(e.where || '').slice(0, 300) });
+  }
+  // 같은 대응을 다시 적었으면(재사용) 처음 만든 화면 기록을 남긴다
+  if (ok.length) await updateTobeMap(c.tobe, m => { for (const e of ok) if (m[e.key]?.tobe !== e.tobe) m[e.key] = { tobe: e.tobe, where: e.where, file: t.file, phase: c.phase, jobId: job.id, at: Date.now() }; });
+  logLine(job, t, 'sys', `아카이브 TO-BE 대응 ${ok.length}개 기록${ok.length ? ': ' + ok.map(e => e.key).slice(0, 6).join(', ') + (ok.length > 6 ? ' …' : '') : ''}${unknown.length ? ` · 아카이브에 없는 키 ${unknown.length}개 무시 (${unknown.slice(0, 3).map(e => e.key).join(', ')})` : ''}`);
+}
+
+/** 학습 종합이 쓴 설명 제안 검사. 승인할 때 반영한다 */
+async function checkArchiveDesc(job, t, file) {
+  const r = await readJsonOut(file);
+  if (r.missing) { logLine(job, t, 'sys', '아카이브 설명 제안: 없음'); return { count: 0 }; }
+  if (r.error || !r.data || typeof r.data !== 'object' || Array.isArray(r.data)) { logLine(job, t, 'sys', `⚠ 아카이브 설명 제안을 읽지 못했습니다 (${r.error || '객체가 아님'})`); return { count: 0, error: r.error || '객체가 아님' }; }
+  const keys = Object.keys(r.data).filter(k => hasItem(job.archive, k) && String(r.data[k]?.desc || '').trim());
+  logLine(job, t, 'sys', `아카이브 설명 제안 ${keys.length}개 — 라운드를 승인하면 아카이브에 반영됩니다`);
+  return { count: keys.length };
+}
+
+/** 승인: 라운드의 설명 제안 → 콘솔 archive-desc.json (사람이 고친 설명은 덮지 않음) */
+async function applyArchiveDesc(tobe, asis, r) {
+  const r2 = await readJsonOut(path.join(roundFiles(tobe, r.id).dir, 'archive-desc.json'));
+  if (!r2.data || typeof r2.data !== 'object' || Array.isArray(r2.data)) return 0;
+  const a = await loadArchive(asis);
+  if (!a) return 0;
+  return updateDesc(asis, d => {
+    let n = 0;
+    for (const [key, v] of Object.entries(r2.data)) {
+      const desc = String(v?.desc || '').trim();
+      if (!desc || !hasItem(a, key) || d[key]?.by === 'user') continue;
+      const params = v?.params && typeof v.params === 'object' ? Object.fromEntries(Object.entries(v.params).map(([k, x]) => [k, String(x).slice(0, 200)])) : undefined;
+      d[key] = { desc: desc.slice(0, 600), ...(params && { params }), by: 'llm', round: r.id, at: Date.now() };
+      n++;
+    }
+    return n;
+  });
+}
+
+/** 화면용: 정적 아카이브 + 설명 + TO-BE 대응 */
+async function archiveView(asis, tobe) {
+  const a = path.resolve(asis);
+  const [archive, desc, tobeMap] = await Promise.all([loadArchive(a), readDesc(a), readTobeMap(tobe ? path.resolve(tobe) : '')]);
+  return { exists: !!archive, archive, desc, tobe: tobeMap };
 }
 
 /** 코드 작성: {{note}} {{reference}} {{screen}} */
@@ -924,6 +1033,7 @@ async function checkLearnTask(job, t, out, snap) {
   const vp = await check(out.proposed, '프로필 개정안', validateProfile);
   const vs = await check(out.summary, '라운드 요약', validateSummary);
   r.merge = { ok: vp.ok && vs.ok && !bad, proposed: vp, summary: vs, at: Date.now(), outside: bad };
+  if (out.descPath) r.archiveDesc = await checkArchiveDesc(job, t, out.descPath);
   if (r.merge.ok) logLine(job, t, 'sys', `✔ 종합 통과 — 학습 결과 탭에서 ${r.id}를 확인하고 승인하세요`);
   return r.merge.ok ? 0 : 1;
 }
@@ -1031,6 +1141,12 @@ async function createJob(body) {
     const p = await readProfile(c.asis, c.tobe);
     if (p.exists && p.text.trim()) { profileText = p.text; c.profile = { rel: p.rel, chars: p.text.length, ok: p.validation?.ok ?? null, asisMatches: p.asisMatches }; }
   }
+  // 아카이브: 이관·학습은 화면별 공통 항목을 넣는다. 없으면 이때 만든다(정적 추출)
+  let archive = null;
+  if (!analyze) {
+    archive = await ensureArchive(c.asis).catch(() => null);
+    c.archive = archive ? { builtAt: archive.builtAt, apis: archive.stats.apis, sqls: archive.stats.sqls, rfcs: archive.stats.rfcs, js: archive.stats.js } : null;
+  }
   // 규칙 파일도 작업 생성 시점 내용으로 고정. 본문은 크니 config에는 요약만
   // 이 프로젝트의 규칙 폴더는 항상 맨 앞에. AS-IS·TO-BE는 대상일 뿐 규칙을 두는 곳이 아니다
   const rf = await resolveRuleSources([{ kind: 'path', path: PROJECT_RULES, label: 'docs/migration/rules' }]);
@@ -1055,7 +1171,7 @@ async function createJob(body) {
     await writeRound(c.tobe, round);
   }
   // env는 작업 생성 시점으로 고정(실행 중 추가 환경변수를 바꿔도 이 작업엔 영향 없음). 비밀값이 있을 수 있어 jobMeta에는 넣지 않음
-  const job = { id, createdAt: Date.now(), status: 'queued', config: c, env: buildEnv(), profileText, rulesText: rf.text, tasks, round };
+  const job = { id, createdAt: Date.now(), status: 'queued', config: c, env: buildEnv(), profileText, rulesText: rf.text, tasks, round, archive };
   jobs.set(id, job);
   saveJob(job);
   runJob(job);
@@ -1269,6 +1385,27 @@ async function route(req, res, url) {
     return { content: await fs.readFile(profilePaths(path.resolve(asis)).fpMd, 'utf8').catch(() => '') };
   }
 
+  // 아카이브: 보기 / 다시 만들기 / 설명 고치기
+  if (req.method === 'GET' && url.pathname === '/api/archive') {
+    const asis = url.searchParams.get('asis'); if (!asis) throw new Error('AS-IS 경로를 입력하세요');
+    return archiveView(asis, url.searchParams.get('tobe') || '');
+  }
+  if (req.method === 'POST' && url.pathname === '/api/archive/build') {
+    const b = await readBody(req);
+    const asis = path.resolve(String(b.asis || ''));
+    if (!b.asis || !(await fs.stat(asis).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
+    await saveArchive(asis, await buildArchive(asis));
+    return archiveView(asis, String(b.tobe || ''));
+  }
+  if (req.method === 'PUT' && url.pathname === '/api/archive/desc') {
+    const b = await readBody(req);
+    if (!b.asis) throw new Error('AS-IS 경로를 입력하세요');
+    const asis = path.resolve(String(b.asis)), key = String(b.key || ''), desc = String(b.desc ?? '').trim();
+    const a = await loadArchive(asis);
+    if (!a || !hasItem(a, key)) throw new Error(`아카이브에 없는 항목입니다: ${key}`);
+    await updateDesc(asis, d => { if (desc) d[key] = { ...d[key], desc: desc.slice(0, 2000), by: 'user', at: Date.now() }; else delete d[key]; });
+    return readDesc(asis);
+  }
   if (req.method === 'GET' && url.pathname === '/api/doc') return readDoc(Object.fromEntries(url.searchParams));
   if (req.method === 'PUT' && url.pathname === '/api/doc') return writeDoc(await readBody(req));
 

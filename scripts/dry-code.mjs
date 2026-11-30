@@ -14,8 +14,18 @@ const isFe = prompt => /^BE 인계 문서\(읽기\):/m.test(prompt) || /^# BE �
 /** 프롬프트 사본을 둘 폴더: FE 단계는 frontend/ (FE가 backend/ 를 건드리면 하네스가 경고하므로) */
 export const dumpDir = prompt => (isFe(prompt) ? 'frontend' : 'backend');
 
+/** 아카이브: 하네스가 붙인 "TO-BE 대응 기록" 안내가 있으면, 주입된 첫 API 를 가짜 TO-BE 대응으로 쓴다 */
+export function dryArchive(prompt, file) {
+  const out = prompt.match(/JSON 배열로 쓴다 \(없으면 \[\]\): *(\S.*)$/m)?.[1].trim();
+  if (!out) return;
+  const api = prompt.match(/^### API `([^`]+)`/m)?.[1];
+  const name = path.basename(file).replace(/\.[^.]+$/, '');
+  write(out, JSON.stringify(api ? [{ key: `api:${api}`, tobe: `GET /api/dry${api.replace(/\.\w+$/, '')} (테스트)`, where: `backend/src/main/java/dry/${name}/${pascal(name)}Controller.java` }] : [], null, 2));
+}
+
 /** 반환: 'be' | 'fe' | null (단계 표시가 없는 예전 프롬프트) */
 export function dryCode(prompt, file) {
+  dryArchive(prompt, file);
   const name = path.basename(file).replace(/\.[^.]+$/, '');
   const Name = pascal(name);
   const target = handoffTarget(prompt);

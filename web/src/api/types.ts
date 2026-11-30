@@ -347,3 +347,107 @@ export interface HelpAnswer {
   model: string | null;
   ms: number;
 }
+
+/* ---------- 아카이브: 여러 화면이 같이 쓰는 API·SQL·RFC·JS 함수 (서버 archive.mjs 가 정적으로 뽑음) ---------- */
+export interface SrcLoc { file: string; line: number }
+export interface ArchiveCall extends SrcLoc { cls: string; method: string; depth?: number }
+export type ParamSource = 'code' | 'sql' | 'caller' | 'form';
+export interface ArchiveCaller extends SrcLoc {
+  /** 그 자리를 감싼 JS 함수 */
+  fn: string;
+  /** 부르는 방법: gfnAjax · gfnSubmit · link · location … */
+  via: string;
+  /** 호출자가 보내는 키 (객체 리터럴·쿼리 문자열) */
+  keys: string[];
+  form: boolean;
+}
+export interface ArchiveApi {
+  key: string;
+  source: 'xml' | 'spring' | 'servlet';
+  /** ajax | forward | redirect | '' */
+  type: string;
+  httpMethod: string;
+  menuId: string;
+  mapping: SrcLoc;
+  handler: ArchiveCall | null;
+  handlerMissing: string;
+  forward: string;
+  /** forward 를 AS-IS 파일로 찾은 것 */
+  view: string | null;
+  redirect: string;
+  params: { name: string; from: ParamSource[]; serverSet?: boolean }[];
+  /** 폼 전송 화면의 폼 필드 중 코드·SQL 에 안 보이는 것 (참고) */
+  formFields: string[];
+  results: string[];
+  messages: string[];
+  errors: string[];
+  sqls: string[];
+  rfcs: string[];
+  calls: ArchiveCall[];
+  tx: boolean;
+  callers: ArchiveCaller[];
+  /** 이 API 를 부르거나 이 API 가 보여 주는 화면 */
+  jsps: string[];
+}
+export interface ArchiveSql extends SrcLoc {
+  key: string;
+  ns: string;
+  id: string;
+  kind: string;
+  paramType: string;
+  resultType: string;
+  params: string[];
+  tables: string[];
+  text: string;
+  usedBy: ArchiveCall[];
+  apis: string[];
+  jsps: string[];
+}
+export interface ArchiveRfcCall extends ArchiveCall {
+  imports: string[];
+  structures: Record<string, string[]>;
+  tablesIn: string[];
+  tablesOut: string[];
+  exports: string[];
+  exportStructures: string[];
+  /** 공통 Import(setCommon 등) 사용 */
+  common: boolean;
+}
+export interface ArchiveRfc {
+  name: string;
+  calls: ArchiveRfcCall[];
+  apis: string[];
+  jsps: string[];
+}
+export interface ArchiveJs {
+  name: string;
+  scope: 'common' | 'page';
+  defs: (SrcLoc & { sig: string })[];
+  /** 같은 이름 정의가 여럿이고 본문도 모두 같음 → 공통화 후보 */
+  sameBody: boolean;
+  variants: number;
+  callers: (SrcLoc & { fn: string })[];
+  apis: string[];
+  jsps: string[];
+}
+export interface Archive {
+  version: number;
+  asis: string;
+  builtAt: number;
+  ms: number;
+  stats: { files: number; java: number; apis: number; sqls: number; rfcs: number; js: number; jsps: number; truncated: boolean };
+  apis: ArchiveApi[];
+  sqls: ArchiveSql[];
+  rfcs: ArchiveRfc[];
+  js: ArchiveJs[];
+  jsp: Record<string, { apis: string[]; js: string[]; forms: string[]; screenOf?: string[] }>;
+}
+/** 키: api:/pm/x.do · sql:ns.id · rfc:Z_X · js:gfnAjax */
+export interface ArchiveDesc { desc: string; params?: Record<string, string>; by: 'llm' | 'user'; round?: string; at: number }
+export interface ArchiveTobe { tobe: string; where: string; file: string; phase?: string; jobId: string; at: number }
+export interface ArchiveView {
+  exists: boolean;
+  archive: Archive | null;
+  desc: Record<string, ArchiveDesc>;
+  tobe: Record<string, ArchiveTobe>;
+}

@@ -98,6 +98,12 @@ if (role === 'file') {
 - (테스트 ${stamp}) 이번 라운드 노트 ${notes.length}개
 `;
   write(proposedPath, proposed);
+  // 아카이브 설명 요청이 붙어 있으면 앞의 항목 두 개에 가짜 설명
+  const descOut = prompt.match(/JSON 객체로 쓴다: *(\S.*)$/m)?.[1].trim();
+  if (descOut) {
+    const keys = [...prompt.matchAll(/^- ((?:api|sql|rfc|js):\S+)  \(/gm)].map(m => m[1]).slice(0, 2);
+    write(descOut, JSON.stringify(Object.fromEntries(keys.map(k => [k, { desc: `(테스트 ${stamp}) ${k} 설명` }])), null, 2));
+  }
   const learned = new Set(notes);
   const next = jsps.filter(j => !learned.has(j)).slice(0, 3);
   write(summaryPath, `# 학습 라운드 요약

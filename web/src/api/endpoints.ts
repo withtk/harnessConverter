@@ -1,5 +1,6 @@
 import { eventSourceUrl, request } from './client';
 import type {
+  ArchiveDesc, ArchiveView,
   DocContent, DocRef, LearnInput, LearnRound, LearnStatus, MergeInput, RoundDetail,
   HelpAnswer, HelpAskInput,
   ClaudeLlmInfo, ClaudeTestResult, EstimateResult, JobKind, ConsoleSettings, AnalyzeInput, CreateJobInput, DirListing, FileContent,
@@ -49,6 +50,11 @@ export const harnessApi = {
     request<DocContent>(`/api/doc?root=${ref.root}&path=${q(ref.path)}&tobe=${q(tobe)}&asis=${q(asis)}`),
   saveDoc: (ref: DocRef, tobe: string, asis: string, content: string) =>
     request<DocContent>('/api/doc', { root: ref.root, path: ref.path, tobe, asis, content }, 'PUT'),
+
+  /** 아카이브: 보기 / 다시 만들기(정적 추출) / 설명 고치기 (빈 문자열이면 지움) */
+  archive: (asis: string, tobe: string) => request<ArchiveView>(`/api/archive?asis=${q(asis)}&tobe=${q(tobe)}`),
+  buildArchive: (asis: string, tobe: string) => request<ArchiveView>('/api/archive/build', { asis, tobe }),
+  saveArchiveDesc: (asis: string, key: string, desc: string) => request<Record<string, ArchiveDesc>>('/api/archive/desc', { asis, key, desc }, 'PUT'),
 
   /** 학습 라운드: 파일별 학습 + 종합 → 승인 대기 */
   learn: (input: LearnInput) => request<JobMeta>('/api/learn', input),

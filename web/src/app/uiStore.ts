@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { storage } from '@/lib/storage';
 
-export type MainTab = 'files' | 'run' | 'out' | 'learn';
+export type MainTab = 'files' | 'run' | 'out' | 'learn' | 'archive';
 export type SettingsTab = 'llm' | 'harness' | 'prompt';
 /** 학습: 몇 개만 골라 학습 노트·프로필 개정 / 코드 작성: 쌓인 지식으로 이관 */
 export type AppMode = 'learn' | 'code';
@@ -10,8 +10,8 @@ export type CodePhase = 'be' | 'fe';
 
 /** 모드마다 보이는 메인 탭 */
 export const MODE_TABS: Record<AppMode, MainTab[]> = {
-  learn: ['files', 'run', 'learn'],
-  code: ['files', 'run', 'out'],
+  learn: ['files', 'run', 'learn', 'archive'],
+  code: ['files', 'run', 'out', 'archive'],
 };
 
 interface UiState {
