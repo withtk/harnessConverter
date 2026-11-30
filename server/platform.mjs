@@ -3,6 +3,7 @@
 // Windows: npm 전역 설치(claude.cmd 같은 .cmd 래퍼) 실행, 명령줄 길이 제한, cmd.exe 셸, taskkill 로 프로세스 트리 종료
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export const IS_WIN = process.platform === 'win32';
@@ -65,6 +66,70 @@ export function outputCollector(opts) {
 
 // Windows 환경변수 이름은 대소문자를 가리지 않는다 (Path / PATH)
 export const envGet = (env, name) => { const k = Object.keys(env).find(k => k.toUpperCase() === name); return k ? env[k] : undefined; };
+
+/* ---------- claude 실행 파일 찾기 (설정 화면의 경로 지정·후보 목록) ---------- */
+const CLAUDE_NAMES = IS_WIN ? ['claude.exe', 'claude.cmd', 'claude.bat'] : ['claude'];
+const isFile = f => { try { return fs.statSync(f).isFile(); } catch { return false; } };
+const subdirs = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name); } catch { return []; } };
+
+/** 이 명령이 PATH 에서 실제로 잡히는 파일 (없으면 null) */
+export function whichCommand(cmd, env = process.env) {
+  if (IS_WIN) return whichWin(cmd, env);
+  for (const d of String(envGet(env, 'PATH') || '').split(':').filter(Boolean)) {
+    const f = path.join(d, cmd);
+    if (isFile(f)) return f;
+  }
+  return null;
+}
+
+/**
+ * 설정에 적은 claude 경로 → 실행할 파일. 폴더를 적으면 그 안(또는 bin/)의 claude 를 찾는다.
+ * 비어 있으면 ''(PATH 의 claude 사용). 못 찾으면 오류
+ */
+export function resolveClaudeSetting(input) {
+  const p = normalizeUserPath(input);
+  if (!p) return '';
+  const abs = path.resolve(p);
+  let st = null; try { st = fs.statSync(abs); } catch {}
+  if (st?.isFile()) return abs;
+  if (st?.isDirectory()) {
+    for (const d of [abs, path.join(abs, 'bin')]) for (const n of CLAUDE_NAMES) if (isFile(path.join(d, n))) return path.join(d, n);
+    throw new Error(`이 폴더에 claude 실행 파일이 없습니다: ${abs} (찾은 이름: ${CLAUDE_NAMES.join(', ')})`);
+  }
+  // Windows: 확장자 없이 적은 경우
+  if (IS_WIN && !path.extname(abs)) for (const e of ['.exe', '.cmd', '.bat']) if (isFile(abs + e)) return abs + e;
+  throw new Error(`파일이 없습니다: ${abs}`);
+}
+
+/**
+ * claude 가 있을 만한 곳: PATH, 네이티브 설치(~/.local/bin), npm 전역, fnm·nvm 의 노드 버전별 전역 설치.
+ * fnm 은 셸마다 PATH 를 바꾸므로(fnm env) 서버를 띄운 셸에 따라 PATH 에 안 잡힐 수 있다
+ */
+export function claudeCandidates(env = process.env) {
+  const home = os.homedir(), dirs = [];
+  const sep = IS_WIN ? ';' : ':';
+  dirs.push(...String(envGet(env, 'PATH') || '').split(sep).map(d => d.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean));
+  dirs.push(path.join(home, '.local', 'bin'));
+  const appData = envGet(env, 'APPDATA') || path.join(home, 'AppData', 'Roaming');
+  const localAppData = envGet(env, 'LOCALAPPDATA') || path.join(home, 'AppData', 'Local');
+  if (IS_WIN) dirs.push(path.join(appData, 'npm'));
+  // fnm: <루트>/node-versions/<버전>/installation (Windows) · …/installation/bin (macOS·Linux)
+  const fnmRoots = [envGet(env, 'FNM_DIR'), path.join(appData, 'fnm'), path.join(localAppData, 'fnm'),
+    path.join(home, '.local', 'share', 'fnm'), path.join(home, 'Library', 'Application Support', 'fnm'), path.join(home, '.fnm')].filter(Boolean);
+  for (const r of fnmRoots) for (const v of subdirs(path.join(r, 'node-versions'))) {
+    dirs.push(IS_WIN ? path.join(r, 'node-versions', v, 'installation') : path.join(r, 'node-versions', v, 'installation', 'bin'));
+  }
+  // nvm-windows: <NVM_HOME>/<버전> · nvm: ~/.nvm/versions/node/<버전>/bin
+  const nvmHome = envGet(env, 'NVM_HOME');
+  if (nvmHome) for (const v of subdirs(nvmHome)) dirs.push(path.join(nvmHome, v));
+  for (const v of subdirs(path.join(home, '.nvm', 'versions', 'node'))) dirs.push(path.join(home, '.nvm', 'versions', 'node', v, 'bin'));
+  const out = [], seen = new Set();
+  for (const d of dirs) for (const n of CLAUDE_NAMES) {
+    const f = path.join(d, n), key = IS_WIN ? f.toLowerCase() : f;
+    if (!seen.has(key) && isFile(f)) { seen.add(key); out.push(f); }
+  }
+  return out;
+}
 
 /** PATH·PATHEXT 로 Windows 실행 파일을 찾는다: 'claude' → …\npm\claude.cmd. P 는 테스트용 경로 모듈 */
 export function whichWin(cmd, env, cwd, P = path.win32) {

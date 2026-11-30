@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { IS_WIN, isWinSystemDir, killTree, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, shellCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
+import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, shellCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
 import { citedPaths, fingerprint, profilePaths, readProfile, validateHandoff, validateNote, validateProfile, validateSummary } from './analyze.mjs';
 
 // 이 파일은 server/ 아래에 있다. .runs/·.settings.json·web/dist·scripts/ 는 프로젝트 루트 기준
@@ -28,11 +28,15 @@ const listeners = new Map(); // jobId -> Set<res>
 /* ---------- 콘솔 설정 (.settings.json, git 제외) ---------- */
 // LLM 은 고르지 않는다. 하네스(Claude Code)가 자기 설정(~/.claude/settings.json 등)대로 연결한 LLM 을 그대로 쓴다.
 const SETTINGS_FILE = path.join(DIR, '.settings.json');
-const settings = { extraEnv: '' };
+const settings = { extraEnv: '', claudePath: '' };
 try {
   const saved = JSON.parse(fss.readFileSync(SETTINGS_FILE, 'utf8'));
   settings.extraEnv = String(saved.extraEnv ?? saved.llm?.extraEnv ?? ''); // 예전 형식(llm.extraEnv)도 읽음
+  settings.claudePath = String(saved.claudePath ?? '');
 } catch {}
+// claude 실행 파일: 설정에 경로가 있으면 그것, 없으면 PATH 의 claude (fnm 처럼 PATH 가 셸마다 다르면 직접 지정)
+const claudeCmd = () => settings.claudePath || 'claude';
+const isClaudeName = a => /^claude(\.(cmd|exe|bat))?$/i.test(a);
 const saveSettings = () => fs.writeFile(SETTINGS_FILE, JSON.stringify(settings, null, 2), { mode: 0o600 });
 
 function parseEnvLines(s) {
@@ -79,7 +83,7 @@ function claudeVersion(env) {
   return new Promise(resolve => {
     const s = outputCollector();
     let p;
-    try { p = spawnCommand(['claude', '--version'], { env }); } catch (e) { return resolve({ ok: false, text: e.message }); }
+    try { p = spawnCommand([claudeCmd(), '--version'], { env }); } catch (e) { return resolve({ ok: false, text: e.message }); }
     const timer = setTimeout(() => killTree(p), 15000);
     p.stdout.on('data', s.push); p.stderr.on('data', s.push);
     p.on('error', e => { clearTimeout(timer); resolve({ ok: false, text: e.code === 'ENOENT' ? 'claude 명령을 찾을 수 없습니다 (설치: npm i -g @anthropic-ai/claude-code)' : e.message }); });
@@ -93,7 +97,7 @@ function probeClaudeModel(cwd, env) {
     let p, done = false;
     const finish = v => { if (done) return; done = true; clearTimeout(timer); killTree(p); resolve(v); };
     try {
-      p = spawnCommand(['claude', '-p', 'ok', '--output-format', 'stream-json', '--verbose', '--max-turns', '1'], { cwd: cwd || os.homedir(), env });
+      p = spawnCommand([claudeCmd(), '-p', 'ok', '--output-format', 'stream-json', '--verbose', '--max-turns', '1'], { cwd: cwd || os.homedir(), env });
     } catch { return resolve(null); }
     const timer = setTimeout(() => finish(null), 20000);
     const lines = lineSplitter(l => {
@@ -145,10 +149,13 @@ async function detectClaudeLlm(cwd) {
   const auth = env.ANTHROPIC_AUTH_TOKEN?.value ? '토큰' : env.ANTHROPIC_API_KEY?.value ? 'API 키' : apiKeyHelper ? 'apiKeyHelper' : '로그인 계정';
   const [cli, resolvedModel] = await Promise.all([claudeVersion(buildEnv()), probeClaudeModel(cwd, buildEnv())]);
   const shown = mainModel || (resolvedModel ? `${resolvedModel} (기본값)` : '기본 모델');
+  const env0 = buildEnv();
   return {
     cwd, provider, model: mainModel, resolvedModel, auth,
     summary: `${provider} · ${shown}${provider === 'Anthropic' ? ` (${auth})` : ''}`,
     items, files: fileInfo, cli,
+    // 실제로 실행되는 claude: 설정 경로 → 없으면 PATH. 후보는 PATH·네이티브·npm 전역·fnm·nvm 에서 찾은 것
+    claude: { configured: settings.claudePath, used: settings.claudePath || whichCommand('claude', env0), candidates: claudeCandidates(env0) },
   };
 }
 
@@ -160,7 +167,7 @@ function testClaude(cwd) {
     let p;
     const err = outputCollector();
     const args = ['-p', 'Reply with exactly: ok', '--output-format', 'stream-json', '--verbose', '--max-turns', '1'];
-    try { p = spawnCommand(['claude', ...args], { cwd: cwd || os.homedir(), env: buildEnv() }); } catch (e) { return resolve({ ...out, text: e.message }); }
+    try { p = spawnCommand([claudeCmd(), ...args], { cwd: cwd || os.homedir(), env: buildEnv() }); } catch (e) { return resolve({ ...out, text: e.message }); }
     const timer = setTimeout(() => { out.text = '3분 안에 응답이 없어 중단했습니다'; killTree(p); }, 180000);
     const onLine = l => {
       let j; try { j = JSON.parse(l); } catch { return; }
@@ -763,6 +770,11 @@ async function runTask(job, t) {
     }
 
     let argv = tokenize(c.command).map(a => fill(a, vars, unknown));
+    // 명령이 그냥 'claude' 로 시작하면 설정의 claude 경로로 바꾼다 (경로를 직접 적은 명령은 그대로)
+    if (settings.claudePath && isClaudeName(argv[0] || '')) {
+      argv[0] = settings.claudePath;
+      logLine(job, t, 'sys', `claude 경로 (설정): ${settings.claudePath}`);
+    }
     if (unknown.size) logLine(job, t, 'sys', `⚠ 알 수 없는 치환자: ${[...unknown].map(k => `{{${k}}}`).join(' ')} — 빈 문자열로 바꿨습니다 (명령·프롬프트 템플릿 오타 확인)`);
     if (learn) {
       const r = restrictTools(argv); argv = r.argv;
@@ -1139,7 +1151,7 @@ async function askHelp(b, res) {
     let p, timedOut = false, settled = false;
     const err = outputCollector();
     const done = v => { if (settled) return; settled = true; clearTimeout(timer); fs.rm(sysFile, { force: true }).catch(() => {}); resolve(v); };
-    const args = ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '12',
+    const args = [claudeCmd(), '-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '12',
       '--system-prompt-file', sysFile, '--tools', HELP_TOOLS, '--allowedTools', HELP_TOOLS];
     try { p = spawnCommand(args, { cwd: DIR, env: buildEnv(), detached: true }); }
     catch (e) { return done({ ...out, answer: e.message }); }
@@ -1217,6 +1229,7 @@ async function route(req, res, url) {
   if (req.method === 'PUT' && url.pathname === '/api/settings') {
     const b = await readBody(req);
     if ('extraEnv' in b) settings.extraEnv = String(b.extraEnv);
+    if ('claudePath' in b) settings.claudePath = resolveClaudeSetting(b.claudePath); // 폴더를 적으면 그 안의 claude 로, 없으면 오류
     await saveSettings();
     return settings;
   }

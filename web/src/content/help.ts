@@ -41,6 +41,12 @@ extraEnv: `하네스를 실행할 때 추가로 넣을 환경변수입니다. �
 · 서버 폴더의 .settings.json에 저장되고 git에서는 제외됩니다.
 · 예: 프록시 설정, Java·Gradle 경로(JAVA_HOME), Aider·OpenCode용 키.
 · Claude Code의 LLM은 여기보다 Claude Code settings 파일의 env가 우선합니다.`,
+claudePath: `하네스가 실행할 claude 파일의 경로입니다. 비우면 서버를 띄운 셸의 PATH에서 claude를 찾습니다.
+· fnm·nvm처럼 셸마다 PATH를 바꾸는 노드 관리자를 쓰면 서버가 claude를 못 찾거나 다른 버전을 잡을 수 있습니다. 그때 여기에 직접 지정합니다.
+· fnm(Windows) 예: %APPDATA%\\fnm\\node-versions\\v22.x\\installation\\claude.cmd
+· 폴더를 지정하면 그 안(또는 bin\\)의 claude를 찾아 저장합니다.
+· 위치 확인: 명령 프롬프트에서 where claude, PowerShell에서 (Get-Command claude).Source
+· 실행 명령 템플릿이 claude로 시작하면 이 경로로 바꿔 실행합니다. 서버 폴더의 .settings.json에 저장됩니다.`,
 claudeLlm: `이 콘솔은 LLM을 고르지 않습니다. 하네스(Claude Code CLI)가 자기 설정대로 연결한 LLM을 그대로 씁니다.
 · Claude Code는 실행 환경변수 위에 settings 파일의 env를 덮어씁니다(사용자 < 프로젝트 < 프로젝트 로컬 < 관리형).
 · 프로젝트 설정은 하네스 실행 위치(기본 TO-BE)의 .claude/ 폴더에서 찾습니다.
@@ -163,6 +169,7 @@ export const HELP_TITLES: Record<HelpKey, string> = {
   rules: '공통 규칙',
   summary: '실행 환경',
   extraEnv: '추가 환경변수',
+  claudePath: 'claude 실행 파일 경로',
   claudeLlm: 'LLM (Claude Code) 연결',
   preset: '하네스 프리셋',
   command: '실행 명령 템플릿',

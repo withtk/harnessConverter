@@ -144,6 +144,8 @@ export type JobEvent =
 export interface ConsoleSettings {
   /** 하네스 실행 때 항상 넣는 환경변수 (KEY=VALUE 줄) */
   extraEnv: string;
+  /** claude 실행 파일 경로. 비우면 PATH 의 claude */
+  claudePath: string;
 }
 
 export interface CheckResult {
@@ -164,6 +166,17 @@ export interface ClaudeLlmInfo {
   items: { key: string; label: string; value: string; source: string }[];
   files: { scope: string; path: string; exists: boolean; error?: string }[];
   cli: CheckResult;
+  claude: ClaudePathInfo;
+}
+
+/** 실행되는 claude 위치 */
+export interface ClaudePathInfo {
+  /** 설정에 지정한 경로 ('' 이면 PATH 의 claude) */
+  configured: string;
+  /** 실제로 실행되는 파일 (못 찾으면 null) */
+  used: string | null;
+  /** PATH·네이티브 설치·npm 전역·fnm·nvm 에서 찾은 claude */
+  candidates: string[];
 }
 
 /** claude -p 를 실제로 한 번 돌린 결과 */

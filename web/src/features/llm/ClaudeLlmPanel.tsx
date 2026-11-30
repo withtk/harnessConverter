@@ -5,6 +5,7 @@ import { harnessApi } from '@/api/endpoints';
 import type { ClaudeTestResult } from '@/api/types';
 import { CheckResultLine, KeyValueList, SectionTitle, Toolbar } from '@/components';
 import { useConfigStore } from '../config/configStore';
+import { ClaudePathSettings } from './ClaudePathSettings';
 import { harnessCwd, useClaudeLlmStore } from './llmStore';
 
 const LOCAL_LLM_EXAMPLE = `{
@@ -70,6 +71,7 @@ export function ClaudeLlmPanel() {
       </Text>
 
       <CheckResultLine label="Claude Code CLI" result={info.cli} detail={info.cli.text} />
+      <ClaudePathSettings info={info.claude} onSaved={load} />
 
       <SectionTitle help="claudeLlm">연결</SectionTitle>
       <KeyValueList

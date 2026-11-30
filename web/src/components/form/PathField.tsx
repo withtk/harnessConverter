@@ -5,7 +5,13 @@ import { FolderBrowserModal, stripQuotes } from './FolderBrowserModal';
 import { TextField } from './TextField';
 import type { FieldProps } from './types';
 
-type Props = FieldProps<string> & { placeholder?: string };
+type Props = FieldProps<string> & {
+  placeholder?: string;
+  /** 찾기 창에서 파일도 고를 수 있게 */
+  withFiles?: boolean;
+  /** 포커스가 없어도 전체 경로를 보여 줌 (실행 파일 경로처럼 위치가 중요한 값) */
+  fullPath?: boolean;
+};
 
 /** 긴 경로는 마지막 폴더 이름만: /Users/…/test-source/asis → /asis */
 const shortPath = (p: string) => {
@@ -14,7 +20,7 @@ const shortPath = (p: string) => {
 };
 
 /** 경로 입력 + [찾기] 폴더 탐색. 평소엔 폴더 이름만 보이고, 누르면 전체 경로로 고칠 수 있다 */
-export function PathField({ value, onChange, ...rest }: Props) {
+export function PathField({ value, onChange, withFiles, fullPath, ...rest }: Props) {
   const [opened, { open, close }] = useDisclosure(false);
   const [editing, setEditing] = useState(false);
   return (
@@ -23,7 +29,7 @@ export function PathField({ value, onChange, ...rest }: Props) {
         <TextField
           mono
           flex={1}
-          value={editing || !value ? value : shortPath(value)}
+          value={editing || !value || fullPath ? value : shortPath(value)}
           onChange={onChange}
           onFocus={() => setEditing(true)}
           onBlur={() => {
@@ -36,7 +42,7 @@ export function PathField({ value, onChange, ...rest }: Props) {
         />
         <Button variant="default" onClick={open}>찾기</Button>
       </Group>
-      <FolderBrowserModal opened={opened} onClose={close} onPick={onChange} />
+      <FolderBrowserModal opened={opened} onClose={close} onPick={onChange} withFiles={withFiles} />
     </>
   );
 }
