@@ -1,5 +1,5 @@
 import type { LogEntry } from '@/api/types';
-import { truncate } from '@/lib/format';
+import { formatSpan, truncate } from '@/lib/format';
 
 export type LogKind = '' | 'sys' | 'err' | 'tool' | 'res' | 'dim';
 export interface LogLine {
@@ -53,7 +53,7 @@ export function formatLog(m: LogEntry, raw: boolean): LogLine[] {
   }
 
   if (j.type === 'result') {
-    const head = `■ ${j.subtype === 'success' ? '완료' : j.subtype} · ${j.num_turns ?? '?'}턴 · ${((j.duration_ms || 0) / 1000).toFixed(0)}s${j.total_cost_usd != null ? ' · $' + j.total_cost_usd.toFixed(3) : ''}`;
+    const head = `■ ${j.subtype === 'success' ? '완료' : j.subtype} · ${j.num_turns ?? '?'}턴 · ${formatSpan(j.duration_ms || 0)}${j.total_cost_usd != null ? ' · $' + j.total_cost_usd.toFixed(3) : ''}`;
     return [{ kind: 'res', text: head }, ...(j.result ? [{ kind: '' as const, text: j.result }] : [])];
   }
 

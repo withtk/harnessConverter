@@ -7,9 +7,19 @@ export const truncate = (s: unknown, n: number) => {
   return str.length > n ? str.slice(0, n) + '…' : str;
 };
 
-/** 시작~종료(없으면 지금) 경과 초 */
+/** 짧은 소요 시간: 45s / 3m 07s / 1h 02m 07s */
+export const formatSpan = (ms: number) => {
+  const t = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  const two = (n: number) => String(n).padStart(2, '0');
+  if (h) return `${h}h ${two(m)}m ${two(s)}s`;
+  if (m) return `${m}m ${two(s)}s`;
+  return `${s}s`;
+};
+
+/** 시작~종료(없으면 지금) 경과 시간 */
 export const elapsed = (startedAt?: number | null, endedAt?: number | null, now = Date.now()) =>
-  startedAt ? `${(((endedAt || now) - startedAt) / 1000).toFixed(0)}s` : '';
+  startedAt ? formatSpan((endedAt || now) - startedAt) : '';
 
 /** 입력칸에서 온 숫자(빈 문자열 포함)를 숫자로 */
 export const toNumber = (v: number | string, fallback = 0) => {

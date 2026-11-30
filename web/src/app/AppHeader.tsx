@@ -1,10 +1,10 @@
-import { ActionIcon, Badge, Box, Burger, Button, Group, SegmentedControl, Stack, Text, Title, Tooltip, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
+import { ActionIcon, Badge, Box, Burger, Button, Group, Loader, SegmentedControl, Stack, Text, Title, Tooltip, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconMoon, IconSettings, IconSun } from '@/components/icons';
 import { tokenMissing } from '@/api/client';
 import type { ClaudeLlmInfo } from '@/api/types';
 import { HelpTip } from '@/components';
 import { jobCounts, useJobRunning, useJobStore } from '@/features/job';
-import { useClaudeLlmStore } from '@/features/llm/llmStore';
+import { useClaudeLlmStore, type LlmProbe } from '@/features/llm/llmStore';
 import { ManualButton } from '@/features/manual/ManualButton';
 import { JobStatusBadge } from '@/features/runConfirm/JobStatusBadge';
 import { useUiStore, type AppMode } from './uiStore';
@@ -77,12 +77,21 @@ function ModeToggle() {
 }
 
 /** 배지 툴팁 — 제목(굵게·밑줄) 아래에 항목별로 들여 써서 보여 준다 */
-function LlmTooltip({ info }: { info: ClaudeLlmInfo }) {
+function probeText(p: LlmProbe) {
+  if (p.state === 'idle') return '확인 전';
+  if (p.state === 'checking') return 'claude -p 로 실제 호출 확인 중…';
+  if ('error' in p.result) return `실패 — ${p.result.error}`;
+  const r = p.result;
+  return r.ok ? `정상 (${(r.ms / 1000).toFixed(1)}s 응답)` : `실패 — ${r.text || '응답 없음'}`;
+}
+
+function LlmTooltip({ info, probe }: { info: ClaudeLlmInfo; probe: LlmProbe }) {
   const model = info.model || (info.resolvedModel ? `${info.resolvedModel} (Claude Code 기본값)` : '기본 모델 (Claude Code가 고름)');
   const rows: [string, string][] = [
     ['제공자', info.provider],
     ['모델', model],
     ['인증', info.auth],
+    ['호출', probeText(probe)],
   ];
   return (
     <Stack gap={4} py={2}>
@@ -98,28 +107,35 @@ function LlmTooltip({ info }: { info: ClaudeLlmInfo }) {
   );
 }
 
-/** 연결된 LLM 모델명 — Claude Code 설정에서 읽은 값. 누르면 설정 > LLM 탭 */
+/** 연결된 LLM 모델명 + 실제 호출(claude -p) 결과 색: 초록 정상 · 노랑 확인 중 · 빨강 실패. 누르면 설정 > LLM 탭 */
 function LlmBadge() {
   const info = useClaudeLlmStore(s => s.info);
+  const probe = useClaudeLlmStore(s => s.probe);
   const connection = useJobStore(s => s.connection);
   const openSettings = useUiStore(s => s.openSettings);
   if (connection !== 'ok' && !info) return null;
-  const model = info ? info.model || info.resolvedModel || '기본 모델' : '확인 중…';
+  // 호출이 성공했으면 Claude Code 가 실제로 붙은 모델을 보여 준다
+  const probed = probe.state === 'ok' && !('error' in probe.result) ? probe.result.model : null;
+  const model = info ? probed || info.model || info.resolvedModel || '기본 모델' : '확인 중…';
+  const failed = probe.state === 'fail';
+  const color = !info || probe.state === 'idle' ? 'gray' : probe.state === 'checking' ? 'yellow' : failed ? 'red' : 'green';
+  const label = failed ? `LLM 연결 실패 · ${model}` : model;
   return (
-    <Tooltip label={info ? <LlmTooltip info={info} /> : 'Claude Code 설정 읽는 중'} multiline maw={360}>
+    <Tooltip label={info ? <LlmTooltip info={info} probe={probe} /> : 'Claude Code 설정 읽는 중'} multiline maw={360}>
       <Badge
         component="button"
         type="button"
         variant="light"
-        color="gray"
+        color={color}
         tt="none"
-        maw={260}
+        maw={280}
         visibleFrom="xs"
+        leftSection={probe.state === 'checking' ? <Loader size={10} color="yellow" /> : <Box w={8} h={8} style={{ borderRadius: 4, background: `var(--mantine-color-${color}-filled)` }} />}
         onClick={() => openSettings('llm')}
-        aria-label={`연결된 LLM 모델: ${model}`}
+        aria-label={`연결된 LLM 모델: ${model} · ${probeText(probe)}`}
         style={{ flex: 'none', cursor: 'pointer' }}
       >
-        {model}
+        {label}
       </Badge>
     </Tooltip>
   );

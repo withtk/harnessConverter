@@ -57,7 +57,7 @@ const DEFAULT_SCAN_DIRS = 'apx3';
 const DEFAULTS: HarnessConfig = {
   asis: '', tobe: '', exts: '.jsp', scanDirs: DEFAULT_SCAN_DIRS, context: '', rules: '',
   ...harnessDefaults(),
-  concurrency: 1, timeoutMin: 30, verify: '', feVerify: '', useProfile: true, reference: '', screenMap: '',
+  concurrency: 1, timeoutMin: 0, verify: '', feVerify: '', useProfile: true, reference: '', screenMap: '',
 };
 
 /** 이 칸이 생기기 전·직후에 저장된 설정은 비어 있으니 한 번만 기본값을 넣는다. 그 뒤에 직접 비운 것은 그대로 둔다 */
@@ -89,6 +89,8 @@ function load(): HarnessConfig {
     screenMap: String(c.screenMap ?? ''),
     scanDirs: scanDirsWithDefault(c.scanDirs),
     useProfile: c.useProfile !== false,
+    // 예전 기본값 30분은 느린 LLM 의 정상 작업까지 끊었다 — 그대로 두었던 값은 무제한으로
+    timeoutMin: Number(c.timeoutMin) === 30 ? 0 : c.timeoutMin,
   };
 }
 

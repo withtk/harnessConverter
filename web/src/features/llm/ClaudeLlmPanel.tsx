@@ -1,12 +1,8 @@
-import { useState } from 'react';
 import { Alert, Box, Button, Code, Group, Loader, Stack, Text } from '@mantine/core';
 import { IconRefresh } from '@/components/icons';
-import { harnessApi } from '@/api/endpoints';
-import type { ClaudeTestResult } from '@/api/types';
 import { CheckResultLine, KeyValueList, SectionTitle, Toolbar } from '@/components';
-import { useConfigStore } from '../config/configStore';
 import { ClaudePathSettings } from './ClaudePathSettings';
-import { harnessCwd, useClaudeLlmStore } from './llmStore';
+import { useClaudeLlmStore } from './llmStore';
 
 const LOCAL_LLM_EXAMPLE = `{
   "env": {
@@ -18,21 +14,13 @@ const LOCAL_LLM_EXAMPLE = `{
   }
 }`;
 
+/** 결과는 헤더 LLM 배지와 같이 쓴다 (연결이 바뀌면 자동으로 한 번 돈다) */
 function TestButton() {
-  const cwd = useConfigStore(s => harnessCwd(s.cfg));
-  const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<ClaudeTestResult | { error: string } | null>(null);
-
-  const run = async () => {
-    setTesting(true);
-    setResult(null);
-    try {
-      setResult(await harnessApi.testClaude(cwd));
-    } catch (e) {
-      setResult({ error: (e as Error).message });
-    }
-    setTesting(false);
-  };
+  const probe = useClaudeLlmStore(s => s.probe);
+  const runProbe = useClaudeLlmStore(s => s.runProbe);
+  const testing = probe.state === 'checking';
+  const result = probe.state === 'ok' || probe.state === 'fail' ? probe.result : null;
+  const run = () => void runProbe();
 
   return (
     <>
