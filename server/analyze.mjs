@@ -215,9 +215,9 @@ function fingerprintMd(j) {
   return L.join('\n') + '\n';
 }
 
-/* ---------- 프로필 검증: 형식·분량·근거 경로를 코드로 확인 ---------- */
+/* ---------- 프로필 검증: 형식·근거 경로를 코드로 확인 ---------- */
 export const PROFILE_SECTIONS = ['프레임워크 식별', '구조와 호출 흐름', '의존성 찾는 법', 'AS-IS → TO-BE 대응표', '공통 처리', '추적 예시', '주의·미확인'];
-export const PROFILE_LIMIT = { warn: 12000, max: 20000, minCited: 3 };
+export const PROFILE_LIMIT = { minCited: 3 };
 const PATH_EXT = /\.(java|jsp|jspf|inc|tag|tld|xml|js|properties|sql|xfdl|xjs|html?|gradle)$/i;
 
 /** 백틱으로 감싼 파일 경로 후보 중 AS-IS에 실제로 있는 것 / 없는 것. TO-BE 파일(`TO-BE:…`)은 세지 않는다 */
@@ -238,48 +238,54 @@ export async function citedPaths(text, asis) {
   return { found, missing };
 }
 
+/** 대략의 토큰 수 (한글 1자 ≈ 1토큰, 영문·코드 약 3.5자 ≈ 1토큰). 화면·로그 표시용 */
+export function estimateTokens(text) {
+  const s = String(text || '');
+  let wide = 0;
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 0x7f) wide++;
+  return Math.round(wide + (s.length - wide) / 3.5);
+}
+
 /**
- * md 문서 공통 검증: 섹션 제목(## 1. ~ ## n.), 분량, 백틱 근거 경로가 AS-IS에 실제로 있는지.
- * spec: { sections: 이름 배열, warn, max, minCited, what: '프로필'|'노트'|… }
+ * md 문서 공통 검증: 섹션 제목(## 1. ~ ## n.), 백틱 근거 경로가 AS-IS에 실제로 있는지.
+ * 길이로는 실패·경고하지 않는다 — 내용이 맞으면 길어도 된다. 길이는 chars·tokens 로 알려 주기만 한다
+ * spec: { sections: 이름 배열, minCited, what: '프로필'|'노트'|… }
  */
 export async function validateDoc(text, asis, spec) {
-  const { sections, warn, max, minCited = 0, what = '문서' } = spec;
+  const { sections, minCited = 0, what = '문서' } = spec;
   const errors = [], warnings = [];
   if (!text?.trim()) return { ok: false, errors: [`${what} 파일이 비어 있습니다`], warnings, cited: 0, found: 0, chars: 0 };
   sections.forEach((name, i) => {
     if (!new RegExp(`^##\\s*${i + 1}\\.`, 'm').test(text)) errors.push(`섹션 없음: "## ${i + 1}. ${name}"`);
   });
   const chars = text.length;
-  if (chars > max) errors.push(`너무 김: ${chars}자 (최대 ${max}자${spec.maxWhy ? ` — ${spec.maxWhy}` : ''})`);
-  else if (chars > warn) warnings.push(`깁니다: ${chars}자 (권장 ${warn}자 이내)`);
   // 백틱 안의 파일 경로가 AS-IS에 실제로 있는지 — LLM이 코드를 안 보고 지어낸 문서를 걸러 낸다
   const { found, missing } = await citedPaths(text, asis);
   if (found.length < minCited) errors.push(`근거 파일 경로 부족: AS-IS에 실제로 있는 경로가 ${found.length}개 (최소 ${minCited}개). 경로는 AS-IS 기준 상대 경로를 백틱으로 감싸야 합니다`);
   if (missing.length) warnings.push(`AS-IS에 없는 경로 ${missing.length}개: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? ' …' : ''}`);
-  return { ok: !errors.length, errors, warnings, cited: found.length + missing.length, found: found.length, chars };
+  return { ok: !errors.length, errors, warnings, cited: found.length + missing.length, found: found.length, chars, tokens: estimateTokens(text) };
 }
 
 export const validateProfile = (text, asis) => validateDoc(text, asis, {
-  sections: PROFILE_SECTIONS, ...PROFILE_LIMIT, what: '프로필', maxWhy: '매 파일 작업의 컨텍스트에 들어갑니다',
+  sections: PROFILE_SECTIONS, ...PROFILE_LIMIT, what: '프로필',
 });
 
 /* ---------- 학습 노트·라운드 요약 검증 (학습 모드) ---------- */
 export const NOTE_SECTIONS = ['요약', 'include 구성', '서버 호출 목록', '호출 사슬', '데이터', 'TO-BE 설계안', '프로필과 다른 점·새로 알게 된 것', '미확인'];
-export const NOTE_LIMIT = { warn: 8000, max: 15000, minCited: 2 };
+export const NOTE_LIMIT = { minCited: 2 };
 export const SUMMARY_SECTIONS = ['대상', '새로 알게 된 것', '프로필 변경', '규칙 문서 제안', '다음 라운드 추천', '미확인·충돌'];
-export const SUMMARY_LIMIT = { warn: 10000, max: 20000, minCited: 0 };
+export const SUMMARY_LIMIT = { minCited: 0 };
 export const validateNote = (text, asis) => validateDoc(text, asis, { sections: NOTE_SECTIONS, ...NOTE_LIMIT, what: '노트' });
 export const validateSummary = (text, asis) => validateDoc(text, asis, { sections: SUMMARY_SECTIONS, ...SUMMARY_LIMIT, what: '요약' });
 
 /* ---------- BE 인계 문서 검증 (코드 작성 BE 단계 → FE 단계) ---------- */
 export const HANDOFF_SECTIONS = ['API', '타입', '화면 동작', '퍼블리싱 화면', 'TODO·미확인'];
-export const HANDOFF_LIMIT = { warn: 10000, max: 15000 };
 /**
- * 섹션 ## 1.~## 5., 분량, 백틱 경로. 인계 문서에는 TO-BE(backend 파일)와 AS-IS(화면 동작 근거) 경로가 섞여 있어
+ * 섹션 ## 1.~## 5., 백틱 경로. 인계 문서에는 TO-BE(backend 파일)와 AS-IS(화면 동작 근거) 경로가 섞여 있어
  * 어느 쪽에든 있으면 확인된 것으로 본다. TO-BE에 실제로 있는 경로(만든 Controller·DTO)가 하나도 없으면 실패
  */
 export async function validateHandoff(text, asis, tobe) {
-  const v = await validateDoc(text, asis, { sections: HANDOFF_SECTIONS, ...HANDOFF_LIMIT, minCited: 0, what: '인계 문서', maxWhy: 'FE 작업 프롬프트에 그대로 들어갑니다' });
+  const v = await validateDoc(text, asis, { sections: HANDOFF_SECTIONS, minCited: 0, what: '인계 문서' });
   if (!text?.trim()) return v;
   const inAsis = await citedPaths(text, asis), inTobe = await citedPaths(text, tobe);
   const tobeSet = new Set(inTobe.found);

@@ -9,7 +9,7 @@ export function ValidationView({ v, what = '프로필', rule }: { v: ProfileVali
   if (!v) return <Text size="sm" c="dimmed">{what} 검증 결과가 없습니다.</Text>;
   return (
     <Stack gap={4}>
-      <Text size="sm" c={v.ok ? 'green' : 'red'} fw={600}>{what}: {v.ok ? '✔ 통과' : '✗ 실패'} — {v.chars.toLocaleString()}자 · 근거 경로 {v.found}/{v.cited}개 확인</Text>
+      <Text size="sm" c={v.ok ? 'green' : 'red'} fw={600}>{what}: {v.ok ? '✔ 통과' : '✗ 실패'} — {v.chars.toLocaleString()}자{v.tokens ? ` (약 ${v.tokens.toLocaleString()}토큰)` : ''} · 근거 경로 {v.found}/{v.cited}개 확인</Text>
       {v.errors.map(e => <Text key={e} size="sm" c="red">✗ {e}</Text>)}
       {v.warnings.map(w => <Text key={w} size="sm" c="orange">⚠ {w}</Text>)}
       {rule && <Text size="xs" c="dimmed">검사 항목: {rule}</Text>}
@@ -17,7 +17,7 @@ export function ValidationView({ v, what = '프로필', rule }: { v: ProfileVali
   );
 }
 
-export const PROFILE_RULE = '섹션 1~7 제목, 20,000자 이하, 백틱으로 감싼 파일 경로 중 AS-IS에 실제로 있는 것이 3개 이상';
+export const PROFILE_RULE = '섹션 1~7 제목, 백틱으로 감싼 파일 경로 중 AS-IS에 실제로 있는 것이 3개 이상 (길이 제한 없음)';
 
 function Validation() {
   const info = useProfileStore(s => s.info);

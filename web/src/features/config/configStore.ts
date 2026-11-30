@@ -68,6 +68,16 @@ function scanDirsWithDefault(v: unknown): string {
   return s.trim() ? s : DEFAULT_SCAN_DIRS;
 }
 
+/** 예전 기본 프롬프트의 글자 수 제한 문구 → 지금 문구. 저장된 프롬프트에 남아 있으면 바꾼다 (사용자가 고친 다른 부분은 그대로) */
+const OLD_LENGTH_LINES: [string, string][] = [
+  ['섹션 제목과 번호를 바꾸지 않는다. 15,000자 이내)', '섹션 제목과 번호를 바꾸지 않는다. FE 단계가 이 문서만 보고 화면을 만들 수 있게 빠짐없이 쓴다)'],
+  ['- 12,000자 이내로 쓴다. 20,000자를 넘으면 실패로 처리한다.', '- 길이 제한은 없다. 같은 내용을 여러 섹션에 반복하지 말고, 대신 이관에 필요한 사실은 빠뜨리지 않는다.'],
+  ['- 8,000자 이내.', '- 길이 제한은 없다. 프로필에 이미 있는 내용은 되풀이하지 말고, 이 화면에서 확인한 필드·조건·예외는 빠짐없이 적는다.'],
+  ['   - 12,000자 이내. 넘치면 덜 중요한 예시·중복부터 줄인다', '   - 길이 제한은 없다. 같은 내용이 여러 곳에 있으면 한 곳으로 합치고, 노트에서 확인된 사실은 버리지 않는다'],
+  ['같은 검증(섹션, 20,000자, 실제 경로 3개 이상)', '같은 검증(섹션, 실제 경로 3개 이상)'],
+];
+const dropLengthLimits = (p?: string) => p && OLD_LENGTH_LINES.reduce((s, [a, b]) => s.split(a).join(b), p);
+
 function load(): HarnessConfig {
   const saved = storage.get<Partial<HarnessConfig> | null>('cfg', null);
   if (!saved) return DEFAULTS;
@@ -79,12 +89,12 @@ function load(): HarnessConfig {
     stdin: !!c.stdin,
     cwd: c.cwd === 'asis' ? 'asis' : 'tobe',
     preset: findPreset(c.preset) ? c.preset : 'custom',
-    bePrompt: c.bePrompt || DEFAULT_BE_PROMPT,
+    bePrompt: dropLengthLimits(c.bePrompt) || DEFAULT_BE_PROMPT,
     fePrompt: c.fePrompt || DEFAULT_FE_PROMPT,
     feVerify: String(c.feVerify ?? ''),
-    analyzePrompt: c.analyzePrompt || DEFAULT_ANALYZE_PROMPT,
-    learnFilePrompt: c.learnFilePrompt || DEFAULT_LEARN_FILE_PROMPT,
-    learnMergePrompt: c.learnMergePrompt || DEFAULT_LEARN_MERGE_PROMPT,
+    analyzePrompt: dropLengthLimits(c.analyzePrompt) || DEFAULT_ANALYZE_PROMPT,
+    learnFilePrompt: dropLengthLimits(c.learnFilePrompt) || DEFAULT_LEARN_FILE_PROMPT,
+    learnMergePrompt: dropLengthLimits(c.learnMergePrompt) || DEFAULT_LEARN_MERGE_PROMPT,
     reference: String(c.reference ?? ''),
     screenMap: String(c.screenMap ?? ''),
     scanDirs: scanDirsWithDefault(c.scanDirs),

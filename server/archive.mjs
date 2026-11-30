@@ -620,7 +620,6 @@ export function relatedItems(archive, file) {
   };
 }
 
-const MAX_INJECT = 14000;
 /** 마크다운으로 (LLM 용). desc·tobe 는 덮어 붙인다 */
 export function archiveMarkdown(archive, file, { desc = {}, tobe = {} } = {}) {
   const r = relatedItems(archive, file);
@@ -660,8 +659,7 @@ export function archiveMarkdown(archive, file, { desc = {}, tobe = {} } = {}) {
     for (const n of note(`js:${j.name}`)) L.push(`- ${n}`);
     L.push(`- 정의 ${j.defs.slice(0, 3).map(d => loc(d.file, d.line)).join(', ')}${j.defs.length > 3 ? ` 외 ${j.defs.length - 3}곳` : ''}`);
   }
-  let text = L.join('\n');
-  if (text.length > MAX_INJECT) text = text.slice(0, MAX_INJECT) + '\n\n…(길어서 잘림 — 나머지는 콘솔 아카이브 화면 참고)';
+  const text = L.join('\n');
   return { text, count: keys.length, reuse: keys.filter(k => tobe[k]).length };
 }
 

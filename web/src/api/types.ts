@@ -221,6 +221,8 @@ export interface ProfileValidation {
   cited: number;
   found: number;
   chars: number;
+  /** 대략의 토큰 수 (정보용 — 길이로는 실패·경고하지 않는다) */
+  tokens?: number;
 }
 
 /** 콘솔 .profiles/<AS-IS별>/asis-profile.md 상태 (AS-IS 경로로 찾음) */

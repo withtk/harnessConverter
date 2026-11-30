@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, shellCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
-import { citedPaths, fingerprint, profilePaths, readProfile, validateHandoff, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { citedPaths, estimateTokens, fingerprint, profilePaths, readProfile, validateHandoff, validateNote, validateProfile, validateSummary } from './analyze.mjs';
 import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, readTobeMap, saveArchive, updateDesc, updateTobeMap } from './archive.mjs';
 
 // 이 파일은 server/ 아래에 있다. .runs/·.settings.json·web/dist·scripts/ 는 프로젝트 루트 기준
@@ -776,6 +776,11 @@ async function runTask(job, t) {
       if (c.phase !== 'fe' && !uses('handoffPath')) vars.prompt = `${vars.prompt}\n\n# BE 인계 문서\n이 경로에 쓴다(섹션 ## 1. API / ## 2. 타입 / ## 3. 화면 동작 / ## 4. 퍼블리싱 화면 / ## 5. TODO·미확인): ${vars.handoffPath}`;
     }
 
+    // 프롬프트 크기: 길이로 막지 않고 알려만 준다. 로컬·프록시 LLM이면 컨텍스트가 모자랄 수 있다고 경고
+    const sent = vars.prompt + (uses('context') ? vars.context : '');
+    const tokens = estimateTokens(sent);
+    logLine(job, t, 'sys', `프롬프트: ${sent.length.toLocaleString()}자 · 약 ${tokens.toLocaleString()}토큰 (컨텍스트·규칙·프로필·아카이브 포함, Claude Code 자체 시스템 프롬프트·도구 정의 제외)`);
+    if (c.llmLocal && tokens > LOCAL_PROMPT_WARN) logLine(job, t, 'sys', `⚠ 로컬·프록시 LLM: 프롬프트가 약 ${tokens.toLocaleString()}토큰입니다. Claude Code 자체가 시스템 프롬프트·도구 정의로 수만 토큰을 더 쓰므로, 모델 컨텍스트가 64k 이하면 모자랄 수 있습니다 (모델 컨텍스트 길이를 늘리거나 규칙 파일을 나누세요)`);
     let argv = tokenize(c.command).map(a => fill(a, vars, unknown));
     // 명령이 그냥 'claude' 로 시작하면 설정의 claude 경로로 바꾼다 (경로를 직접 적은 명령은 그대로)
     if (settings.claudePath && isClaudeName(argv[0] || '')) {
@@ -832,6 +837,9 @@ async function runTask(job, t) {
   t.ws.end(); t.ws = null;
   emitTask(job, t); saveJob(job);
 }
+
+/** 로컬·프록시 LLM일 때 프롬프트 크기 경고 기준 (대략의 토큰) */
+const LOCAL_PROMPT_WARN = 24000;
 
 /* ---------- 아카이브 (server/archive.mjs) ---------- */
 const archiveOutRel = file => `.harness/archive/out/${posix(path.normalize(file))}.json`;
@@ -1151,7 +1159,10 @@ async function createJob(body) {
   // 이 프로젝트의 규칙 폴더는 항상 맨 앞에. AS-IS·TO-BE는 대상일 뿐 규칙을 두는 곳이 아니다
   const rf = await resolveRuleSources([{ kind: 'path', path: PROJECT_RULES, label: 'docs/migration/rules' }]);
   Object.assign(c, { ruleFiles: rf.summary, ruleChars: rf.chars, ruleSkipped: rf.skipped });
-  c.llm = (await detectClaudeLlm(runCwd(c))).summary; // 기록용 (Claude Code 프리셋 기준)
+  const llmInfo = await detectClaudeLlm(runCwd(c));
+  c.llm = llmInfo.summary; // 기록용 (Claude Code 프리셋 기준)
+  // Anthropic·Bedrock·Vertex 가 아니면(Base URL 지정) 로컬·프록시 LLM — 컨텍스트가 작을 수 있어 프롬프트 크기를 경고한다
+  c.llmLocal = !['Anthropic', 'Amazon Bedrock', 'Google Vertex AI'].includes(llmInfo.provider);
   const id = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + crypto.randomBytes(2).toString('hex');
   const tasks = files.map((file, n) => ({ id: `t${n + 1}`, file, ...(learn && { role: 'file' }), status: 'queued', log: [] }));
   if (learn) {

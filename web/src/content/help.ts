@@ -83,7 +83,7 @@ feVerify: `코드 작성 FE 단계에서 하네스가 정상 종료(exit 0)한 �
 · 예: cd frontend && npx tsc --noEmit   (또는 package.json 의 npm run typecheck)`,
 prompt: `코드 작성 BE 단계에서 파일마다 하네스에게 주는 지시입니다. 기본값은 docs/migration/prompts/migrate-be.md 입니다.
 · backend를 만들고, FE 단계에 넘길 BE 인계 문서(API·타입·화면 동작)를 {{handoffPath}}(TO-BE/.harness/handoff/<JSP>.md)에 쓰게 합니다.
-· 하네스 검사: 인계 문서가 이번 실행에서 쓰였는지, 섹션 ## 1.~## 5., 15,000자 이내, TO-BE에 실제로 있는 경로 1개 이상. 통과 못 하면 "검증 실패"
+· 하네스 검사: 인계 문서가 이번 실행에서 쓰였는지, 섹션 ## 1.~## 5., TO-BE에 실제로 있는 경로 1개 이상(길이 제한 없음). 통과 못 하면 "검증 실패"
 · {{note}}: 그 JSP의 학습 노트(TO-BE/.harness/learn/notes/<JSP>.md). 없으면 빈 문자열
 · {{reference}}: 사이드바 "기준 구현" / {{screen}}: 화면 매핑에서 그 JSP 줄
 · 템플릿에 {{note}} {{reference}} {{screen}} {{handoffPath}} 자리가 없는데 값이 있으면 프롬프트 끝에 붙입니다.
@@ -106,7 +106,7 @@ beConfirm: `선택한 파일 중 "BE 완료 · 확인 대기"인 파일을 확�
 analyze: `AS-IS 코드를 분석해 "프레임워크 프로필"을 만듭니다. 프레임워크를 미리 알 필요가 없습니다.
 · 1단계(코드): import·상속·메서드 모양·XML 종류·URL·자주 부르는 JS 함수를 세어 지문을 뽑습니다. 몇 초면 끝납니다.
 · 2단계(하네스): 지문과 샘플 JSP를 실제로 따라가 보고 호출 흐름·의존성 찾는 법·TO-BE 대응표를 씁니다.
-· 3단계(코드): 섹션 형식, 분량, 인용한 파일이 AS-IS에 실제로 있는지 검사합니다. 통과 못 하면 "검증 실패"입니다.
+· 3단계(코드): 섹션 형식과 인용한 파일이 AS-IS에 실제로 있는지 검사합니다(길이로는 실패시키지 않습니다). 통과 못 하면 "검증 실패"입니다.
 · 결과: 콘솔 폴더의 .profiles/<AS-IS 이름>-<해시>/asis-profile.md. AS-IS 경로로 찾으므로 TO-BE 저장소를 바꿔도 다시 분석할 필요가 없습니다.
 · 분석에는 TO-BE가 필요 없습니다. 하네스는 그 프로필 폴더에서 실행되고 AS-IS는 읽기만 합니다.
 · 직접 고쳐도 됩니다.`,
@@ -149,7 +149,7 @@ screenMap: `AS-IS JSP와 이미 퍼블리싱된 TO-BE 화면의 대응입니다.
 · 해당 줄이 없으면 빈 문자열 — 규칙 "퍼블리싱 화면 찾기"대로 하네스가 찾습니다.`,
 learnFilePrompt: `학습 모드에서 JSP 하나마다 주는 지시입니다. 기본값은 docs/migration/prompts/learn-file.md 입니다.
 · {{notePath}}: 노트를 쓸 파일(TO-BE/.harness/learn/rounds/rN/notes/<JSP>.md). 통과하면 learn/notes/ 최신본으로 복사합니다.
-· 하네스 검사: 섹션 ## 1.~## 8., 8,000자 경고·15,000자 실패, AS-IS 실제 경로 2개 이상, TO-BE의 .harness/ 밖 파일 변경 없음.
+· 하네스 검사: 섹션 ## 1.~## 8., AS-IS 실제 경로 2개 이상, TO-BE의 .harness/ 밖 파일 변경 없음.
 · Claude Code 명령이면 허용 도구를 Read,Glob,Grep,Write 로 줄여 실행합니다.`,
 learnMergePrompt: `학습 라운드 마지막에 한 번 주는 종합 지시입니다. 기본값은 docs/migration/prompts/learn-merge.md 입니다.
 · {{notes}}: 이번 라운드에서 통과한 노트 경로 목록 / {{profilePath}}: 라운드 시작 때 프로필 사본
