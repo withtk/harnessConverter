@@ -127,6 +127,7 @@ function StepTools() {
         </>
       )}
       <Group gap={6} ml="auto">
+        <Button size="xs" variant="subtle" onClick={() => openPanel('done')}>완료 목록</Button>
         <Button size="xs" variant="subtle" onClick={() => openPanel('archive')}>아카이브</Button>
         {hasJob && <Button size="xs" variant="subtle" onClick={openRun}>실행 로그</Button>}
       </Group>

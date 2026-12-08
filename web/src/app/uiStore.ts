@@ -10,7 +10,7 @@ import { storage } from '@/lib/storage';
 export type Step = 'analyze' | 'be' | 'fe';
 export type SettingsTab = 'llm' | 'context' | 'harness' | 'prompt';
 /** 단계 화면 위에 띄우는 큰 팝업 */
-export type Panel = 'rounds' | 'archive' | 'output';
+export type Panel = 'rounds' | 'archive' | 'output' | 'done';
 /** 코드 작성 단계: BE(backend + 인계 문서) → 사람 확인 → FE(frontend) */
 export type CodePhase = 'be' | 'fe';
 
