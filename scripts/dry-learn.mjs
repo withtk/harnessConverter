@@ -4,7 +4,7 @@
 //   role=file  → 노트(섹션 1~8)를 notePath 에 쓴다
 //   role=merge → 프로필 개정안(섹션 1~7)과 라운드 요약(섹션 1~6)을 쓴다
 //   role=analyze → AS-IS 분석 프로필(섹션 1~7)을 profilePath 에 쓴다
-//   그 밖(migrate) → 프롬프트를 TO-BE/backend/<이름>.txt (FE 단계는 frontend/) 로 저장 + 학습 노트가 들어왔는지 출력
+//   그 밖(migrate) → 프롬프트를 TO-BE/backend/<이름>.txt (FE 단계는 frontend/) 로 저장 + 분석 노트가 들어왔는지 출력
 //                    + BE 단계면 가짜 Controller·인계 문서, FE 단계면 가짜 화면 훅 (dry-code.mjs)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +30,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 await sleep(600);
 if (role === 'file') {
   const ref = code.slice(0, 3);
-  write(notePath, `# 학습 노트: ${file}
+  write(notePath, `# 분석 노트: ${file}
 ## 1. 요약
 - (테스트 프리셋) \`${file}\` 화면. 업무 도메인·유형은 LLM 없이 만든 가짜 값
 ## 2. include 구성
@@ -125,7 +125,7 @@ ${notes.map(n => `- \`${n}\` — 목록(테스트)`).join('\n') || '- 없음'}
 } else {
   const name = path.basename(file).replace(/\.[^.]+$/, '');
   write(path.join(dumpDir(prompt), name + '.txt'), `// TODO(migration) from ${file}\n${prompt}`);
-  const m = prompt.match(/# 학습 노트: [^\n]*/);
-  console.log(m ? `학습 노트 주입 확인: "${m[0]}"` : '학습 노트 없음');
+  const m = prompt.match(/# (?:분석|학습) 노트: [^\n]*/);
+  console.log(m ? `분석 노트 주입 확인: "${m[0]}"` : '분석 노트 없음');
   dryCode(prompt, file);
 }

@@ -21,7 +21,7 @@ export const PROFILE_RULE = '섹션 1~7 제목, 백틱으로 감싼 파일 경�
 
 function Validation() {
   const info = useProfileStore(s => s.info);
-  if (!info?.exists) return <Text size="sm" c="dimmed">프로필이 없습니다. 사이드바에서 "AS-IS 분석"을 실행하세요.</Text>;
+  if (!info?.exists) return <Text size="sm" c="dimmed">프로필이 없습니다. 1단계 분석 탭에서 "전체 구조 분석"을 실행하세요.</Text>;
   if (!info.validation) return <Text size="sm" c="dimmed">AS-IS 경로를 몰라 검증하지 못했습니다.</Text>;
   return (
     <Stack gap={4}>
@@ -38,11 +38,11 @@ export function ProfilePage() {
   return (
     <Stack gap="xs">
       <Text size="xs" c="dimmed">
-        AS-IS별로 콘솔에 저장되어 TO-BE를 바꿔도 그대로 씁니다. 직접 고쳐도 됩니다(다음 실행부터 반영). 학습 라운드를 승인하면 개정안으로 바뀌고 이전 것은 profile-history/ 에 남습니다.
+        AS-IS별로 콘솔에 저장되어 TO-BE를 바꿔도 그대로 씁니다. 직접 고쳐도 됩니다(다음 실행부터 반영). JSP 분석 결과(분석 기록)를 승인하면 개정안으로 바뀌고 이전 것은 profile-history/ 에 남습니다.
       </Text>
       <DocView
         docRef={{ root: 'profile', path: 'asis-profile.md' }}
-        emptyText='(프로필 없음 — 사이드바에서 "AS-IS 분석"을 실행하세요)'
+        emptyText='(프로필 없음 — 1단계 분석 탭에서 "전체 구조 분석"을 실행하세요)'
         onSaved={() => void load()}
         reloadKey={info?.updatedAt}
         extraTabs={[

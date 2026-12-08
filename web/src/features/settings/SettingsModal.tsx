@@ -3,11 +3,13 @@ import { Modal, Tabs } from '@mantine/core';
 import { useUiStore, type SettingsTab } from '@/app/uiStore';
 import { ClaudeLlmPanel } from '../llm/ClaudeLlmPanel';
 import { useClaudeLlmStore } from '../llm/llmStore';
+import { ContextSettings } from './ContextSettings';
 import { HarnessSettings } from './HarnessSettings';
 import { PromptSettings } from './PromptSettings';
 
 const TABS: { value: SettingsTab; label: string; Panel: () => React.ReactNode }[] = [
   { value: 'llm', label: 'LLM (Claude Code)', Panel: ClaudeLlmPanel },
+  { value: 'context', label: '컨텍스트·규칙', Panel: ContextSettings },
   { value: 'harness', label: '하네스 실행', Panel: HarnessSettings },
   { value: 'prompt', label: '프롬프트 템플릿', Panel: PromptSettings },
 ];

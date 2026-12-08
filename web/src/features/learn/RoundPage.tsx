@@ -11,20 +11,20 @@ import { PROFILE_RULE, ValidationView } from '../profile/ProfileModal';
 import { useScanStore } from '../scan/scanStore';
 import { ROUND_COLOR, ROUND_LABEL, useLearnStore } from './learnStore';
 
-/** "다음 라운드 추천" JSP — 누르면 대상 파일에서 선택 */
+/** "다음 라운드 추천" JSP — 누르면 목록에서 선택 */
 function Recommend({ paths }: { paths: string[] }) {
   const setChecked = useScanStore(s => s.setChecked);
   const result = useScanStore(s => s.result);
   const checked = useScanStore(s => s.checked);
   if (!paths.length) return null;
   const pick = (p: string) => {
-    if (!result?.files.some(f => f.rel === p)) return void toast(`스캔 목록에 없습니다: ${p} — AS-IS 스캔을 먼저 하세요`);
+    if (!result?.files.some(f => f.rel === p)) return void toast(`목록에 없습니다: ${p} — 분석할 폴더 밖이거나 스캔 전입니다`);
     setChecked([p], true);
-    toast(`대상 파일에서 선택: ${p}`);
+    toast(`목록에서 선택: ${p}`);
   };
   return (
     <Group gap={6} mb="xs">
-      <Text size="xs" c="dimmed">다음 라운드 추천 (누르면 대상 파일에서 선택):</Text>
+      <Text size="xs" c="dimmed">다음에 분석할 JSP 추천 (누르면 목록에서 선택):</Text>
       {paths.map(p => (
         <Badge key={p} variant={checked.has(p) ? 'filled' : 'light'} color="violet" tt="none" fw={500} style={{ cursor: 'pointer' }} onClick={() => pick(p)}>
           {checked.has(p) ? '✔ ' : ''}{p}
@@ -37,7 +37,6 @@ function Recommend({ paths }: { paths: string[] }) {
 function NotesTab({ d }: { d: RoundDetail }) {
   const notes = d.docs.notes;
   const [sel, setSel] = useState(notes.find(n => n.ok)?.rel ?? notes[0]?.rel ?? '');
-  const push = useDocStore(s => s.push);
   const cur = notes.find(n => n.rel === sel);
   return (
     <SplitPane
@@ -59,11 +58,6 @@ function NotesTab({ d }: { d: RoundDetail }) {
             docRef={{ root: 'tobe', path: cur.rel }}
             height="46vh"
             emptyText="(노트 파일이 없습니다 — 태스크 로그를 확인하세요)"
-            footer={cur.ok && (
-              <Button variant="default" onClick={() => push({ type: 'doc', ref: { root: 'tobe', path: `.harness/learn/notes/${cur.file}.md`, title: `최신 노트: ${cur.file}` } })}>
-                최신 노트 열기·편집
-              </Button>
-            )}
           />
         ) : <Text size="sm" c="dimmed">노트를 고르세요</Text>
       }

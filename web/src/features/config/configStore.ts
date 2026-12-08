@@ -33,9 +33,9 @@ export interface HarnessConfig {
   analyzePrompt: string;
   /** 이관 실행마다 AS-IS 프로필(콘솔 .profiles/…/asis-profile.md)을 컨텍스트에 강제로 포함 */
   useProfile: boolean;
-  /** 학습 모드: 파일별 학습 노트 지시 */
+  /** JSP 분석: 파일별 분석 노트 지시 */
   learnFilePrompt: string;
-  /** 학습 모드: 종합(프로필 개정안 + 라운드 요약) 지시 */
+  /** JSP 분석: 종합(프로필 개정안 + 분석 요약) 지시 */
   learnMergePrompt: string;
   /** 코드 작성: 기준 구현 (역할: 경로, 줄마다) → {{reference}} */
   reference: string;
@@ -176,3 +176,30 @@ export const toAnalyzeInput = (c: HarnessConfig): AnalyzeInput => ({
   prompt: c.analyzePrompt, rules: c.rules, scanDirs: c.scanDirs, context: c.context, verify: '',
   ...runOptions(c),
 });
+
+/* ---------- JSP → 퍼블리싱 화면 매핑 (한 줄에 하나: "JSP 경로 → 화면 경로") ---------- */
+const SPLIT = /\s*(?:→|=>|->|=|\t)\s*|\s+/;
+const norm = (p: string) => p.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+/** 서버와 같은 규칙: 왼쪽이 JSP 경로와 같거나 그 끝부분이면 그 줄 */
+const lineMatches = (line: string, rel: string) => {
+  const t = line.trim();
+  if (!t || t.startsWith('#')) return false;
+  const left = norm(t.split(SPLIT)[0] ?? '');
+  const f = norm(rel);
+  return !!left && (left === f || f.endsWith('/' + left));
+};
+/** 이 JSP 의 퍼블리싱 화면 경로 (없으면 빈 문자열) */
+export function screenOf(map: string, rel: string): string {
+  const line = map.split(/\r?\n/).find(l => lineMatches(l, rel));
+  if (!line) return '';
+  const t = line.trim();
+  const m = t.match(/^\S+\s*(?:→|=>|->|=|\t)\s*(.+)$/) ?? t.match(/^\S+\s+(.+)$/);
+  return m ? m[1].trim() : '';
+}
+/** 이 JSP 의 줄을 바꾼다. screen 이 비면 그 줄을 지운다 */
+export function withScreen(map: string, rel: string, screen: string): string {
+  const lines = map.split(/\r?\n/).filter(l => !lineMatches(l, rel));
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  if (screen.trim()) lines.push(`${norm(rel)} → ${norm(screen)}`);
+  return lines.join('\n');
+}

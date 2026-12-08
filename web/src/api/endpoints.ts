@@ -4,7 +4,7 @@ import type {
   DocContent, DocRef, LearnInput, LearnRound, LearnStatus, MergeInput, RoundDetail,
   HelpAnswer, HelpAskInput,
   ClaudeLlmInfo, ClaudeTestResult, EstimateResult, JobKind, ConsoleSettings, AnalyzeInput, CreateJobInput, DirListing, FileContent,
-  JobMeta, JobSummary, LogEntry, ProfileInfo, ScanResult, WalkResult,
+  JobMeta, JobSummary, LogEntry, ProfileInfo, ScanResult, ScreenHint, WalkResult,
 } from './types';
 
 const job = (id: string) => `/api/jobs/${encodeURIComponent(id)}`;
@@ -65,6 +65,8 @@ export const harnessApi = {
     request<LearnRound>(`/api/learn/rounds/${q(id)}/approve`, { tobe, asis, ...(text != null && { text }) }),
   discardRound: (id: string, tobe: string) => request<LearnRound>(`/api/learn/rounds/${q(id)}/discard`, { tobe }),
   remerge: (id: string, input: MergeInput) => request<JobMeta>(`/api/learn/rounds/${q(id)}/merge`, input),
+  /** 퍼블리싱 화면 후보 (BE 인계 문서 4번 → 분석 노트 6번) — 실행 팝업의 빈칸을 미리 채운다 */
+  screenHints: (tobe: string, files: string[]) => request<Record<string, ScreenHint>>('/api/screens/hints', { tobe, files }),
 
   /** 사용법 질문: README·docs 를 근거로 claude -p 가 답한다. signal 로 중지(서버가 프로세스를 끝냄) */
   askHelp: (input: HelpAskInput, signal?: AbortSignal) => request<HelpAnswer>('/api/help/ask', input, 'POST', signal),

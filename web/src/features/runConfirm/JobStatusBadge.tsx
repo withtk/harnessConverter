@@ -8,17 +8,17 @@ import { KIND_COLOR, KIND_LABEL } from './RunConfirmModal';
 
 const jobTitle = (job: JobMeta) => {
   const k = job.config.kind ?? 'migrate';
-  if (k === 'learn') return `학습 ${job.config.round?.toUpperCase() ?? ''}`.trim();
-  if (k === 'migrate') return `코드 작성 ${job.config.phase === 'fe' ? 'FE' : 'BE'}`;
+  if (k === 'learn') return `분석 ${job.config.round?.toUpperCase() ?? ''}`.trim();
+  if (k === 'migrate') return `${job.config.phase === 'fe' ? 'FE' : 'BE'} 작성`;
   return KIND_LABEL[k];
 };
 
-/** 헤더: 진행 중인 작업 이름 · 진행 수 · 경과 · 남은 시간. 누르면 실행 탭 */
+/** 헤더: 진행 중인 작업 이름 · 진행 수 · 경과 · 남은 시간. 누르면 실행 로그 창 */
 export function JobStatusBadge() {
   const job = useJobStore(s => s.job);
   const running = useJobRunning();
   const now = useNow(running);
-  const setMainTab = useUiStore(s => s.setMainTab);
+  const openRun = useUiStore(s => s.openRun);
   const kind = job?.config.kind ?? 'migrate';
   const { data: est } = useEstimate(running && job ? { kind, phase: job.config.phase, command: job.config.command, llm: job.config.llm } : null);
   if (!running || !job) return null;
@@ -47,14 +47,14 @@ export function JobStatusBadge() {
             </Text>
           )}
           {job.config.tobe && kind !== 'analyze' && <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>TO-BE: {job.config.tobe}</Text>}
-          <Text size="xs" c="dimmed">누르면 실행 탭으로 갑니다</Text>
+          <Text size="xs" c="dimmed">누르면 실행 로그를 엽니다</Text>
         </Stack>
       }
     >
       <Badge
         component="button"
         type="button"
-        onClick={() => setMainTab('run')}
+        onClick={openRun}
         color={color}
         variant="light"
         size="lg"

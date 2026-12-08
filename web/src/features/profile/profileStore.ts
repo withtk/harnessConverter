@@ -41,15 +41,15 @@ export const useProfileStore = create<ProfileState>()((set, get) => ({
 
   analyze: async () => {
     const { cfg } = useConfigStore.getState();
-    if (!cfg.asis.trim()) return void toast('AS-IS 경로를 입력하세요');
+    if (!cfg.asis.trim()) return void useUiStore.getState().openProject();
     if (isJobRunning(useJobStore.getState().job)) return void toast('실행 중인 작업이 끝난 뒤 분석하세요');
     if (!(await confirmRun({ kind: 'analyze', files: [] }))) return;
     set({ starting: true });
     try {
       const j = await harnessApi.analyze(toAnalyzeInput(cfg));
       useJobStore.getState().attach(j.id);
-      useUiStore.getState().setMainTab('run');
-      toast('AS-IS 분석을 시작했습니다');
+      useUiStore.getState().openRun();
+      toast('전체 구조 분석을 시작했습니다');
     } catch (e) {
       toastError(e);
     }
@@ -86,7 +86,7 @@ const fmtTime = (ts?: number) => (ts ? new Date(ts).toLocaleString('ko-KR', { da
 export function profileSummary(info: ProfileInfo | null, asis: string): { state: string; check: string; hint?: string; ok: boolean | null } {
   if (!asis.trim()) return { state: '–', check: 'AS-IS 경로를 입력하세요', ok: null };
   if (!info) return { state: '읽는 중…', check: '', ok: null };
-  if (!info.exists) return { state: '없음', check: '분석하면 이 프로젝트 구조에 맞춰 이관합니다', ok: null };
+  if (!info.exists) return { state: '없음', check: '전체 구조를 분석하면 이 프로젝트 구조에 맞춰 분석·이관합니다', ok: null };
   const v = info.validation;
   return {
     state: `${(info.text?.length ?? 0).toLocaleString()}자 · ${fmtTime(info.updatedAt)}`,

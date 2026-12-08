@@ -459,24 +459,102 @@ async function resolveRuleSources(sources) {
   return { text: parts.join('\n\n'), summary, chars: total, skipped };
 }
 
-/* ---------- 학습 모드 (TO-BE/.harness/learn/) ---------- */
+/* ---------- JSP 분석 (노트: TO-BE/.harness/screens/<JSP>/, 라운드: TO-BE/.harness/learn/rounds/) ---------- */
 // 라운드 하나 = 작업 하나 = 파일별 학습 태스크 n개 + 종합 태스크 1개. 결과는 모두 md, 메타는 rounds/rN/round.json
 // 프로필(승인된 것)은 지금처럼 콘솔 .profiles/<AS-IS별>/asis-profile.md, 이전 프로필은 그 옆 profile-history/rN.md
 const LEARN_MAX_FILES = 10;
 const LEARN_TOOLS = 'Read,Glob,Grep,Write';
 const learnPaths = tobe => {
   const harness = path.join(tobe, '.harness'), root = path.join(harness, 'learn');
-  return { harness, root, notes: path.join(root, 'notes'), rounds: path.join(root, 'rounds'), migrated: path.join(harness, 'migrated.json'), handoff: path.join(harness, 'handoff') };
+  return { harness, root, rounds: path.join(root, 'rounds'), migrated: path.join(harness, 'migrated.json'), screens: path.join(harness, 'screens'),
+    // 예전 위치 — migrateOldLayout 이 screens/ 로 옮긴다
+    oldNotes: path.join(root, 'notes'), oldHandoff: path.join(harness, 'handoff') };
 };
 const posix = p => p.split(path.sep).join('/');
-const noteRel = file => posix(path.normalize(file)) + '.md';
+
+/* ---------- JSP 하나 = 폴더 하나 (TO-BE/.harness/screens/<JSP 경로>/) ----------
+   note-rN.md   라운드 N에서 쓴 분석 노트. 가장 최근에 통과한 것이 코드 작성 때 {{note}} 로 들어간다
+   handoff.md   BE 인계 문서 (BE가 쓰고 FE가 읽는다)
+   같은 내용을 두 군데 두지 않는다: 라운드 폴더에는 노트 사본을 두지 않고 round.json 에 어떤 JSP를 했는지만 남긴다 */
+const screenRel = file => posix(path.normalize(String(file))).replace(/^\/+/, '');
+const screenDir = (tobe, file) => inside(learnPaths(tobe).screens, screenRel(file));
+const notePathOf = (tobe, file, roundId) => path.join(screenDir(tobe, file), `note-${roundId}.md`);
+const screenDocRel = (file, name) => `.harness/screens/${screenRel(file)}/${name}`;
+/** 파일 → 가장 최근에 통과한 노트의 라운드 id (라운드 목록은 최신이 앞) */
+const latestNoteRounds = rounds => {
+  const m = {};
+  for (const r of rounds) for (const n of r.notes || []) if (n.ok && !m[posix(n.file)]) m[posix(n.file)] = r.id;
+  return m;
+};
+
+/** 예전 저장 구조(learn/rounds/rN/notes/, learn/notes/, handoff/)를 screens/<JSP>/ 로 한 번 옮긴다. 옮긴 뒤 빈 폴더는 지운다 */
+const migratedLayouts = new Set();
+async function mdFiles(dir) {
+  const out = [];
+  const go = async d => {
+    for (const e of await fs.readdir(d, { withFileTypes: true }).catch(() => [])) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) await go(p); else if (e.isFile() && e.name.endsWith('.md')) out.push(p);
+    }
+  };
+  await go(dir);
+  return out;
+}
+async function removeEmptyDirs(dir) {
+  const ents = await fs.readdir(dir, { withFileTypes: true }).catch(() => null);
+  if (!ents) return;
+  for (const e of ents) if (e.isDirectory()) await removeEmptyDirs(path.join(dir, e.name));
+  if (!(await fs.readdir(dir).catch(() => ['x'])).length) await fs.rmdir(dir).catch(() => {});
+}
+async function migrateOldLayout(tobe) {
+  if (!tobe || migratedLayouts.has(tobe)) return;
+  migratedLayouts.add(tobe);
+  const L = learnPaths(tobe);
+  const move = async (from, to) => {
+    if (await exists(to)) return false;
+    await fs.mkdir(path.dirname(to), { recursive: true });
+    await fs.rename(from, to);
+    return true;
+  };
+  let moved = 0;
+  try {
+    // 라운드별 노트 사본 → note-rN.md
+    for (const id of await fs.readdir(L.rounds).catch(() => [])) {
+      if (!/^r\d+$/.test(id)) continue;
+      const dir = path.join(L.rounds, id, 'notes');
+      for (const f of await mdFiles(dir)) if (await move(f, notePathOf(tobe, posix(path.relative(dir, f)).replace(/\.md$/, ''), id))) moved++;
+      await removeEmptyDirs(dir);
+    }
+    // 최신본(learn/notes/): 사람이 고쳤을 수 있으니 그 라운드 노트와 다르면 최신본 내용을 남긴다
+    const rounds = (await fs.readdir(L.rounds).catch(() => [])).filter(id => /^r\d+$/.test(id));
+    const metas = (await Promise.all(rounds.map(id => fs.readFile(path.join(L.rounds, id, 'round.json'), 'utf8').then(JSON.parse).catch(() => null)))).filter(Boolean).sort((a, b) => b.n - a.n);
+    const latest = latestNoteRounds(metas);
+    for (const f of await mdFiles(L.oldNotes)) {
+      const file = posix(path.relative(L.oldNotes, f)).replace(/\.md$/, '');
+      const id = latest[file];
+      if (!id) continue; // 어느 라운드 것인지 모르면 그대로 둔다
+      const to = notePathOf(tobe, file, id);
+      const text = await fs.readFile(f, 'utf8');
+      if ((await fs.readFile(to, 'utf8').catch(() => null)) !== text) { await fs.mkdir(path.dirname(to), { recursive: true }); await fs.writeFile(to, text); }
+      await fs.rm(f, { force: true });
+      moved++;
+    }
+    await removeEmptyDirs(L.oldNotes);
+    // BE 인계 문서 → handoff.md
+    for (const f of await mdFiles(L.oldHandoff)) if (await move(f, path.join(screenDir(tobe, posix(path.relative(L.oldHandoff, f)).replace(/\.md$/, '')), 'handoff.md'))) moved++;
+    await removeEmptyDirs(L.oldHandoff);
+    if (moved) console.log(`저장 구조 정리: ${moved}개 문서를 ${posix(path.relative(tobe, L.screens))}/<JSP 경로>/ 로 옮겼습니다 (${tobe})`);
+  } catch (e) {
+    console.error('저장 구조 정리 실패:', e.message);
+  }
+}
 const roundDir = (tobe, id) => {
   if (!/^r\d+$/.test(id)) throw new Error('라운드 번호가 잘못되었습니다');
   return path.join(learnPaths(tobe).rounds, id);
 };
 const roundFiles = (tobe, id) => {
   const dir = roundDir(tobe, id);
-  return { dir, meta: path.join(dir, 'round.json'), summary: path.join(dir, 'summary.md'), proposed: path.join(dir, 'profile.proposed.md'), base: path.join(dir, 'profile.base.md'), notes: path.join(dir, 'notes') };
+  return { dir, meta: path.join(dir, 'round.json'), summary: path.join(dir, 'summary.md'), proposed: path.join(dir, 'profile.proposed.md'), base: path.join(dir, 'profile.base.md') };
 };
 const sha = s => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 12);
 const exists = p => fs.stat(p).then(() => true, () => false);
@@ -501,6 +579,7 @@ function writeRound(tobe, r) {
   return roundWrites;
 }
 async function listRounds(tobe) {
+  await migrateOldLayout(tobe);
   const ents = await fs.readdir(learnPaths(tobe).rounds).catch(() => []);
   const out = [];
   for (const id of ents) if (/^r\d+$/.test(id)) out.push(await readRound(tobe, id).catch(() => null));
@@ -551,8 +630,7 @@ function screenLines(map, file) {
 // 파일마다 { be: {at, jobId}, confirmed: at, fe: {at, jobId} }. BE 완료 → 사람이 확인 → FE 실행
 // 단계를 나누기 전 기록({at, jobId})은 legacy(한 번에 BE+FE)로 읽는다
 const PHASES = ['be', 'fe'];
-const handoffRel = file => noteRel(file); // .harness/handoff/<JSP 경로>.md
-const handoffPath = (tobe, file) => inside(learnPaths(tobe).handoff, handoffRel(file));
+const handoffPath = (tobe, file) => path.join(screenDir(tobe, file), 'handoff.md');
 async function readCodeLog(tobe) {
   const m = JSON.parse(await fs.readFile(learnPaths(tobe).migrated, 'utf8').catch(() => '{}'));
   for (const [k, v] of Object.entries(m)) if (v && typeof v.at === 'number' && !v.be && !v.fe) m[k] = { legacy: { at: v.at, jobId: v.jobId } };
@@ -612,6 +690,30 @@ async function learnStatus(tobe, asis) {
   };
 }
 
+/** 퍼블리싱 화면 후보: BE 인계 문서 "## 4." → 분석 노트 "## 6." 의 퍼블리싱 줄에서 첫 백틱 경로. 실행 팝업이 빈칸을 미리 채우는 데 쓴다 */
+const firstTick = text => {
+  for (const m of String(text || '').matchAll(/`([^`\n]+)`/g)) {
+    const v = m[1].trim().replace(/^TO-BE:\s*/i, '').replace(/^\/+/, '');
+    if (v && !/^없음/.test(v) && /[\/.]/.test(v)) return v;
+  }
+  return '';
+};
+const section = (text, no) => String(text || '').match(new RegExp(`^##\\s*${no}\\.[^\\n]*\\n([\\s\\S]*?)(?=^##\\s*\\d+\\.|(?![\\s\\S]))`, 'm'))?.[1] ?? '';
+async function screenHints(tobe, files) {
+  const noteRounds = latestNoteRounds(await listRounds(tobe));
+  const out = {};
+  for (const f of files.slice(0, 2000).map(x => posix(String(x)))) {
+    const handoff = await fs.readFile(handoffPath(tobe, f), 'utf8').catch(() => '');
+    let hint = firstTick(section(handoff, 4)), from = 'handoff';
+    if (!hint && noteRounds[f]) {
+      const note = await fs.readFile(notePathOf(tobe, f, noteRounds[f]), 'utf8').catch(() => '');
+      hint = firstTick(section(note, 6).split(/\r?\n/).filter(l => l.includes('퍼블리싱')).join('\n')); from = 'note';
+    }
+    if (hint) out[f] = { path: hint, from };
+  }
+  return out;
+}
+
 async function roundDetail(tobe, asis, id) {
   const r = await readRound(tobe, id);
   const F = roundFiles(tobe, id);
@@ -624,7 +726,7 @@ async function roundDetail(tobe, asis, id) {
     round: r,
     docs: {
       summary: summary != null ? rel(F.summary) : null, proposed: proposed != null ? rel(F.proposed) : null, base: base != null ? rel(F.base) : null,
-      notes: (r.notes || []).map(n => ({ ...n, rel: rel(path.join(F.notes, noteRel(n.file))) })),
+      notes: (r.notes || []).map(n => ({ ...n, rel: rel(notePathOf(tobe, n.file, id)) })),
     },
     proposedText: proposed, currentProfile: current, baseText: base, profileRel: P.rel,
     validation: {
@@ -767,9 +869,9 @@ async function runTask(job, t) {
     if (vars.archive && !uses('archive')) vars.prompt = `${vars.prompt}\n\n# 아카이브 — 이 화면이 쓰는 공통 항목\n${vars.archive}`;
     if (arch?.outPath && !uses('archiveOutPath')) vars.prompt = `${vars.prompt}\n\n${ARCHIVE_OUT_GUIDE(arch.outPath)}`;
     if (arch?.descPath && !uses('archiveDescPath')) vars.prompt = `${vars.prompt}\n\n${ARCHIVE_DESC_GUIDE(arch.descPath, arch.candidates)}`;
-    // 코드 작성: 학습 노트·기준 구현·화면 매핑도 템플릿에 자리가 없으면 끝에 붙인다
+    // 코드 작성: 분석 노트·기준 구현·퍼블리싱 화면도 템플릿에 자리가 없으면 끝에 붙인다
     if (migrate) {
-      for (const [k, title] of [['reference', '기준 구현'], ['screen', '퍼블리싱 화면'], ['note', '이 화면의 학습 노트 (학습 모드에서 만든 것)'], ['handoff', 'BE 인계 문서 (API·타입·화면 동작)']]) {
+      for (const [k, title] of [['reference', '기준 구현'], ['screen', '퍼블리싱 화면'], ['note', '이 화면의 분석 노트 (분석 단계에서 만든 것)'], ['handoff', 'BE 인계 문서 (API·타입·화면 동작)']]) {
         if (vars[k]?.trim() && !uses(k)) vars.prompt = `${vars.prompt}\n\n# ${title}\n${vars[k]}`;
       }
       // BE 템플릿에 인계 문서 경로가 없으면 형식 검사에서 떨어지므로 쓸 곳을 알려 준다
@@ -790,7 +892,7 @@ async function runTask(job, t) {
     if (unknown.size) logLine(job, t, 'sys', `⚠ 알 수 없는 치환자: ${[...unknown].map(k => `{{${k}}}`).join(' ')} — 빈 문자열로 바꿨습니다 (명령·프롬프트 템플릿 오타 확인)`);
     if (learn) {
       const r = restrictTools(argv); argv = r.argv;
-      logLine(job, t, 'sys', r.changed ? `학습 태스크: 허용 도구를 ${LEARN_TOOLS} 로 제한` : `학습 태스크: 명령에 --allowedTools 가 없어 도구 제한을 못 했습니다 — 실행 후 .harness/ 밖 변경을 검사합니다`);
+      logLine(job, t, 'sys', r.changed ? `분석 태스크: 허용 도구를 ${LEARN_TOOLS} 로 제한` : `분석 태스크: 명령에 --allowedTools 가 없어 도구 제한을 못 했습니다 — 실행 후 .harness/ 밖 변경을 검사합니다`);
       snap = await tobeSnapshot(c.tobe);
     }
     if (migrate) snap = await tobeSnapshot(c.tobe);
@@ -945,14 +1047,15 @@ async function archiveView(asis, tobe) {
 /** 코드 작성: {{note}} {{reference}} {{screen}} */
 async function prepareMigrateTask(job, t, vars) {
   const c = job.config;
-  const notePath = path.join(learnPaths(c.tobe).notes, noteRel(t.file));
-  vars.note = await fs.readFile(notePath, 'utf8').catch(() => '');
+  job.noteRounds ||= latestNoteRounds(await listRounds(c.tobe));
+  const noteRound = job.noteRounds[posix(t.file)];
+  vars.note = noteRound ? await fs.readFile(notePathOf(c.tobe, t.file, noteRound), 'utf8').catch(() => '') : '';
   vars.reference = String(c.reference || '').trim();
   vars.screen = screenLines(c.screenMap, t.file);
-  logLine(job, t, 'sys', vars.note ? `학습 노트 포함: .harness/learn/${posix(path.relative(learnPaths(c.tobe).root, notePath))} (${vars.note.length}자)` : '학습 노트: 없음 — 프로필만으로 이관합니다');
+  logLine(job, t, 'sys', vars.note ? `분석 노트 포함: ${screenDocRel(t.file, `note-${noteRound}.md`)} (${vars.note.length}자)` : '분석 노트: 없음 — 프로필만으로 이관합니다');
   if (vars.reference) logLine(job, t, 'sys', `기준 구현: ${vars.reference.split(/\r?\n/).filter(Boolean).length}줄`);
   logLine(job, t, 'sys', vars.screen ? `화면 매핑: ${vars.screen.replace(/\n/g, ' / ')}` : '화면 매핑: 없음 — 규칙대로 퍼블리싱 화면을 찾습니다');
-  const hp = handoffPath(c.tobe, t.file), shown = `.harness/handoff/${handoffRel(t.file)}`;
+  const hp = handoffPath(c.tobe, t.file), shown = screenDocRel(t.file, 'handoff.md');
   vars.handoffPath = hp;
   const before = await fs.stat(hp).catch(() => null);
   if (c.phase === 'fe') {
@@ -996,10 +1099,9 @@ async function reportCodeChanges(job, t, snap) {
 async function prepareLearnTask(job, t, vars) {
   const c = job.config, r = job.round, F = roundFiles(c.tobe, r.id);
   Object.assign(vars, { notePath: '', notes: '', proposedPath: '', summaryPath: '', profilePath: '' });
-  logLine(job, t, 'sys', `학습 라운드 ${r.id} · ${t.role === 'merge' ? '종합' : '파일별 학습'}`);
+  logLine(job, t, 'sys', `JSP 분석 ${r.id} · ${t.role === 'merge' ? '종합' : 'JSP별 분석'}`);
   if (t.role === 'file') {
-    const notePath = path.join(F.notes, noteRel(t.file));
-    inside(F.notes, noteRel(t.file));
+    const notePath = notePathOf(c.tobe, t.file, r.id);
     await fs.mkdir(path.dirname(notePath), { recursive: true });
     await fs.rm(notePath, { force: true }); // 재시도면 이전 결과를 지우고 이번에 쓴 것만 검사
     vars.notePath = notePath;
@@ -1007,7 +1109,7 @@ async function prepareLearnTask(job, t, vars) {
   }
   const ok = (r.notes || []).filter(n => n.ok);
   if (!ok.length) return { skip: '이번 라운드에 성공한 노트가 없어 종합을 건너뜁니다' };
-  vars.notes = ok.map(n => `- ${path.join(F.notes, noteRel(n.file))}  (대상: ${n.file})`).join('\n');
+  vars.notes = ok.map(n => `- ${notePathOf(c.tobe, n.file, r.id)}  (대상: ${n.file})`).join('\n');
   vars.proposedPath = F.proposed; vars.summaryPath = F.summary;
   vars.profilePath = await exists(F.base) ? F.base : '(없음 — 처음부터 쓴다)';
   await fs.rm(F.proposed, { force: true }); await fs.rm(F.summary, { force: true });
@@ -1021,7 +1123,7 @@ async function checkLearnTask(job, t, out, snap) {
   let bad = false;
   if (snap) {
     const changed = snapshotDiff(snap, await tobeSnapshot(c.tobe));
-    if (changed.length) { bad = true; logLine(job, t, 'err', `✗ 학습 태스크가 TO-BE의 .harness/ 밖 파일을 바꿨습니다 (${changed.length}개): ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ' …' : ''}`); }
+    if (changed.length) { bad = true; logLine(job, t, 'err', `✗ 분석 태스크가 TO-BE의 .harness/ 밖 파일을 바꿨습니다 (${changed.length}개): ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ' …' : ''}`); }
   }
   const check = async (file, label, validate) => {
     const text = await fs.readFile(file, 'utf8').catch(() => null);
@@ -1042,21 +1144,16 @@ async function checkLearnTask(job, t, out, snap) {
   const vs = await check(out.summary, '라운드 요약', validateSummary);
   r.merge = { ok: vp.ok && vs.ok && !bad, proposed: vp, summary: vs, at: Date.now(), outside: bad };
   if (out.descPath) r.archiveDesc = await checkArchiveDesc(job, t, out.descPath);
-  if (r.merge.ok) logLine(job, t, 'sys', `✔ 종합 통과 — 학습 결과 탭에서 ${r.id}를 확인하고 승인하세요`);
+  if (r.merge.ok) logLine(job, t, 'sys', `✔ 종합 통과 — 분석 탭의 "분석 기록"에서 ${r.id}를 확인하고 승인하세요`);
   return r.merge.ok ? 0 : 1;
 }
 
-/** 파일 태스크가 끝나면 라운드 기록에 노트 결과를 남기고, 통과한 노트는 최신본(learn/notes/)으로 복사 */
+/** 파일 태스크가 끝나면 라운드 기록에 노트 결과를 남긴다. 노트는 이미 screens/<JSP>/note-rN.md 에 있다(사본을 만들지 않음) */
 async function recordNote(job, t, out) {
   const c = job.config, r = job.round;
   const n = r.notes.find(x => x.file === t.file) || (r.notes.push({ file: t.file }), r.notes.at(-1));
   Object.assign(n, { ok: t.status === 'done', status: t.status, validation: out?.validation ?? null, at: Date.now() });
-  if (n.ok) {
-    const latest = path.join(learnPaths(c.tobe).notes, noteRel(t.file));
-    await fs.mkdir(path.dirname(latest), { recursive: true });
-    await fs.copyFile(out.notePath, latest);
-    logLine(job, t, 'sys', `최신 노트로 저장: .harness/learn/notes/${noteRel(t.file)} (코드 작성 때 {{note}}로 들어갑니다)`);
-  }
+  if (n.ok) logLine(job, t, 'sys', `분석 노트 저장: ${screenDocRel(t.file, `note-${r.id}.md`)} (코드 작성 때 {{note}}로 들어갑니다)`);
   await writeRound(c.tobe, r);
 }
 
@@ -1116,7 +1213,7 @@ async function createJob(body) {
   if (analyze) Object.assign(c, { concurrency: 1, verify: '' });
   // 학습: TO-BE에서 실행(결과는 .harness/ 아래), 검증 명령 없음. 프롬프트는 파일별·종합 두 개
   if (learn) Object.assign(c, { cwd: 'tobe', verify: '', prompt: String(body.filePrompt || ''), mergePrompt: String(body.mergePrompt || ''), mergeOnly: !!body.roundId });
-  if (learn ? (!c.mergeOnly && !c.prompt.trim()) || !c.mergePrompt.trim() : !c.prompt.trim()) throw new Error(analyze ? '분석 프롬프트가 비어 있습니다' : learn ? '학습 프롬프트(파일·종합)가 비어 있습니다' : '프롬프트 템플릿이 비어 있습니다');
+  if (learn ? (!c.mergeOnly && !c.prompt.trim()) || !c.mergePrompt.trim() : !c.prompt.trim()) throw new Error(analyze ? '분석 프롬프트가 비어 있습니다' : learn ? 'JSP 분석 프롬프트(파일별·종합)가 비어 있습니다' : '프롬프트 템플릿이 비어 있습니다');
   if (!body.asis || !(await fs.stat(c.asis).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
   if (!analyze && !c.tobe) throw new Error('TO-BE 경로를 입력하세요');
   if (c.tobe === c.asis) throw new Error('TO-BE는 AS-IS와 달라야 합니다');
@@ -1131,7 +1228,7 @@ async function createJob(body) {
     files = [];
   } else {
     if (!files.length) throw new Error('대상 파일을 선택하세요');
-    if (learn && files.length > LEARN_MAX_FILES) throw new Error(`학습 라운드 하나에 ${LEARN_MAX_FILES}개까지 고를 수 있습니다 (권장 5개 이하, 지금 ${files.length}개)`);
+    if (learn && files.length > LEARN_MAX_FILES) throw new Error(`JSP 분석은 한 번에 ${LEARN_MAX_FILES}개까지 고를 수 있습니다 (권장 5개 이하, 지금 ${files.length}개)`);
   }
   if (!analyze) files.forEach(f => inside(c.asis, f));
   // FE는 BE 확인된 파일만. 확인 전에 FE를 돌리면 확인 안 된 API 위에 화면을 짓게 된다
@@ -1141,7 +1238,8 @@ async function createJob(body) {
     if (notReady.length) throw new Error(`FE는 "BE 확인"된 파일만 실행할 수 있습니다. 확인 안 된 파일 ${notReady.length}개: ${notReady.slice(0, 5).join(', ')}${notReady.length > 5 ? ' …' : ''}`);
   }
   // 결과 파일 탭이 보는 폴더: 이관은 TO-BE, 분석은 콘솔의 프로필 폴더, 학습은 TO-BE/.harness/learn
-  c.outDir = analyze ? profilePaths(c.asis).dir : learn ? learnPaths(c.tobe).root : c.tobe;
+  c.outDir = analyze ? profilePaths(c.asis).dir : learn ? learnPaths(c.tobe).harness : c.tobe;
+  if (!analyze) await migrateOldLayout(c.tobe);
   await fs.mkdir(c.outDir, { recursive: true });
   // 프로필도 env처럼 작업 생성 시점 내용으로 고정. 본문은 크니 jobMeta(config)에는 요약만
   let profileText = '';
@@ -1171,7 +1269,7 @@ async function createJob(body) {
       const n = await nextRoundNo(c.tobe);
       round = { id: `r${n}`, n, status: 'running', files, createdAt: Date.now(), asis: c.asis, tobe: c.tobe, notes: files.map(file => ({ file, ok: null })) };
       const F = roundFiles(c.tobe, round.id);
-      await fs.mkdir(F.notes, { recursive: true });
+      await fs.mkdir(F.dir, { recursive: true });
       round.base = profileText ? { hash: sha(profileText), chars: profileText.length, rel: c.profile?.rel } : null;
       if (profileText) await fs.writeFile(F.base, profileText);
     }
@@ -1204,7 +1302,7 @@ async function docTarget(q) {
   const md = /\.md$/i.test(abs);
   if (root === 'profile') editable = md && r === 'asis-profile.md';
   if (root === 'tobe' && md && r.startsWith('.harness/')) {
-    // 편집 가능: 기준 패턴·최신 학습 노트 등. 읽기 전용: 라운드 요약·라운드 노트 사본·기준 프로필 사본. 개정안은 승인 대기일 때만
+    // 편집 가능: 분석 노트·BE 인계 문서 등. 읽기 전용: 라운드 폴더 문서(분석 요약·기준 프로필 사본). 개정안은 승인 대기일 때만
     const m = r.match(/^\.harness\/learn\/rounds\/(r\d+)\/(.+)$/);
     if (!m) editable = true;
     else if (m[2] === 'profile.proposed.md') editable = (await readRound(tobe, m[1]).catch(() => null))?.status === 'pending';
@@ -1420,11 +1518,16 @@ async function route(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/doc') return readDoc(Object.fromEntries(url.searchParams));
   if (req.method === 'PUT' && url.pathname === '/api/doc') return writeDoc(await readBody(req));
 
-  // 학습 모드
+  // JSP 분석
   if (req.method === 'POST' && url.pathname === '/api/learn') return createJob({ ...(await readBody(req)), kind: 'learn', roundId: undefined });
   const tobeQ = () => { const t = url.searchParams.get('tobe'); if (!t) throw new Error('TO-BE 경로를 입력하세요'); return path.resolve(t); };
   if (req.method === 'GET' && url.pathname === '/api/learn/rounds') return listRounds(tobeQ());
   if (req.method === 'GET' && url.pathname === '/api/learn/status') return learnStatus(tobeQ(), url.searchParams.get('asis') || '');
+  if (req.method === 'POST' && url.pathname === '/api/screens/hints') {
+    const b = await readBody(req);
+    if (!b.tobe) throw new Error('TO-BE 경로를 입력하세요');
+    return screenHints(path.resolve(String(b.tobe)), Array.isArray(b.files) ? b.files : []);
+  }
   const rm = url.pathname.match(/^\/api\/learn\/rounds\/(r\d+)(?:\/(approve|discard|merge))?$/);
   if (rm && req.method === 'GET' && !rm[2]) return roundDetail(tobeQ(), url.searchParams.get('asis') || '', rm[1]);
   if (rm && req.method === 'POST' && rm[2]) {

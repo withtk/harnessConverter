@@ -40,7 +40,7 @@ interface LearnState {
   /** 라운드 팝업이 다시 읽을 신호 */
   version: number;
   load: () => Promise<void>;
-  start: (files: string[]) => Promise<void>;
+  start: (files: string[], warnings?: string[]) => Promise<void>;
   approve: (id: string, text?: string) => Promise<boolean>;
   discard: (id: string) => Promise<void>;
   remerge: (id: string) => Promise<boolean>;
@@ -68,17 +68,17 @@ export const useLearnStore = create<LearnState>()((set, get) => ({
     set({ loading: false });
   },
 
-  start: async files => {
+  start: async (files, warnings) => {
+    if (!useConfigStore.getState().cfg.tobe) return void useUiStore.getState().openProject();
+    if (files.length > LEARN_MAX) return void toast(`분석은 한 번에 ${LEARN_MAX}개까지 고를 수 있습니다`);
+    if (!(await confirmRun({ kind: 'learn', files, merge: true, warnings }))) return;
     const { cfg } = useConfigStore.getState();
-    if (!cfg.tobe) return void toast('TO-BE 경로를 입력하세요');
-    if (files.length > LEARN_MAX) return void toast(`학습 라운드 하나에 ${LEARN_MAX}개까지 고를 수 있습니다`);
-    if (!(await confirmRun({ kind: 'learn', files, merge: true }))) return;
     set({ starting: true });
     try {
       const j = await harnessApi.learn(toLearnInput(cfg, files));
       useJobStore.getState().attach(j.id);
-      useUiStore.getState().setMainTab('run');
-      toast(`학습 라운드 ${j.config.round?.toUpperCase() ?? ''} 시작 — 파일 ${files.length}개 + 종합`);
+      useUiStore.getState().openRun();
+      toast(`분석 ${j.config.round?.toUpperCase() ?? ''} 시작 — JSP ${files.length}개 + 종합`);
     } catch (e) {
       toastError(e);
     }
@@ -103,7 +103,7 @@ export const useLearnStore = create<LearnState>()((set, get) => ({
   discard: async id => {
     try {
       await harnessApi.discardRound(id, useConfigStore.getState().cfg.tobe);
-      toast(`${id.toUpperCase()}를 버렸습니다 — 노트는 남아 코드 작성 때 쓰입니다`);
+      toast(`${id.toUpperCase()}를 버렸습니다 — 분석 노트는 남아 코드 작성 때 쓰입니다`);
       await get().load();
     } catch (e) {
       toastError(e);
@@ -116,7 +116,7 @@ export const useLearnStore = create<LearnState>()((set, get) => ({
     try {
       const j = await harnessApi.remerge(id, toMergeInput(useConfigStore.getState().cfg));
       useJobStore.getState().attach(j.id);
-      useUiStore.getState().setMainTab('run');
+      useUiStore.getState().openRun();
       toast(`${id.toUpperCase()} 종합만 다시 실행합니다`);
       void get().load();
       return true;

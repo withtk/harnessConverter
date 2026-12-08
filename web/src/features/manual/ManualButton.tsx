@@ -12,7 +12,7 @@ function B({ children }: { children: ReactNode }) {
   );
 }
 
-/** 어디에 있는지 — 헤더·사이드바·탭 이름 */
+/** 어디에 있는지 — 헤더·단계 탭·팝업 이름 */
 function Where({ children }: { children: ReactNode }) {
   return <Text component="span" size="xs" c="dimmed">({children})</Text>;
 }
@@ -37,41 +37,41 @@ const SETUP: Step[] = [
     body: <><B>설정</B> → LLM 탭 → <B>실제 호출 테스트 (claude -p)</B>. 응답이 오면 연결된 것입니다. 처음 한 번만 하면 됩니다.</>,
   },
   {
-    title: <>경로 입력 → <B>AS-IS 스캔</B> <Where>사이드바 1. 경로</Where></>,
-    body: <>AS-IS 프로젝트 루트(읽기만 함)와 TO-BE 출력 루트(결과를 쓰는 곳)를 넣고 스캔합니다. 대상 파일 탭에 JSP 목록이 뜹니다. 빠진 폴더가 있다고 나오면 <B>포함해서 다시 스캔</B>.</>,
+    title: <>프로젝트 열기 <Where>처음 열면 저절로 뜨는 팝업 · 헤더의 프로젝트 이름</Where></>,
+    body: <>AS-IS 소스(읽기만 함), 그중 분석할 폴더, TO-BE(결과를 쓰는 곳)를 고르고 <B>열기</B>. JSP 목록이 뜹니다. 빠진 폴더가 있다고 나오면 <B>포함해서 다시 스캔</B>.</>,
   },
   {
-    title: <><B>AS-IS 분석</B> <Where>사이드바 2. AS-IS 분석</Where></>,
+    title: <><B>전체 구조 분석</B> <Where>1단계 분석 탭</Where></>,
     body: <>프로젝트 전체를 훑어 프로필(구조·관례 요약)을 만듭니다. 끝나면 <B>프로필 보기</B>로 확인합니다. AS-IS가 바뀌면 <B>다시 분석</B>.</>,
   },
   {
-    title: <>컨텍스트 입력 (선택) <Where>사이드바 3. 컨텍스트</Where></>,
-    body: <>레거시 구성, 공통 모듈 위치, 지켜야 할 규칙을 적으면 모든 실행에 들어갑니다. 누를 버튼은 없고 입력하면 저장됩니다.</>,
+    title: <>컨텍스트 (선택) <Where>설정 → 컨텍스트·규칙</Where></>,
+    body: <>레거시 구성, 공통 모듈 위치, 지켜야 할 규칙을 적으면 모든 실행에 들어갑니다. 비워 둬도 됩니다.</>,
   },
 ];
 
-const LEARN: Step[] = [
+const ANALYZE: Step[] = [
   {
-    title: <>헤더에서 <B>학습</B> 선택</>,
-    body: <>헤더가 보라색으로 바뀝니다.</>,
+    title: <>JSP 고르기 <Where>1단계 분석 탭</Where></>,
+    body: <>목록은 <B>미분석</B>만 보입니다. 대표 JSP 몇 개(권장 1~5)를 체크합니다. 행을 누르면 오른쪽에 그 JSP의 상태가 보입니다.</>,
   },
   {
-    title: <>파일 고르기 <Where>대상 파일 탭</Where></>,
-    body: <>필터 <B>미학습</B>을 누르고 대표 JSP를 몇 개만 체크합니다. 한 번에 많이 고르면 종합 품질이 떨어집니다.</>,
+    title: <><B>분석 실행</B></>,
+    body: <>팝업에서 대상·예상 시간을 보고 <B>실행</B>. 진행은 아래에서 올라오는 실행 로그 창에서 보고, 멈추려면 <B>중지</B>. 창을 닫아도 작업은 계속됩니다.</>,
   },
   {
-    title: <><B>학습 실행</B></>,
-    body: <>경고가 있을 때만 확인창이 뜨고, 거기서 한 번 더 <B>학습 실행</B>. 진행은 실행 탭에서 보고, 멈추려면 <B>중지</B>.</>,
+    title: <>결과 보기 <Where>오른쪽 상세 · 분석 기록</Where></>,
+    body: <>JSP마다 <B>노트 보기</B>로 분석 노트를 봅니다. 노트를 모아 만든 프로필 개정안은 <B>분석 기록</B>에서 승인합니다.</>,
   },
   {
-    title: <>결과 승인 <Where>학습 결과 탭</Where></>,
+    title: <>프로필 개정안 승인 <Where>분석 기록</Where></>,
     body: (
       <>
         승인 대기 라운드를 열어 요약·노트·프로필 변경을 보고 고릅니다.
         <Stack gap={4} mt={6}>
           <span><B>승인</B> 개정안을 프로필에 반영</span>
           <span><B>고쳐서 승인</B> → 고친 뒤 <B>검증 후 승인</B></span>
-          <span><B>버리기</B> 이번 라운드를 반영하지 않음</span>
+          <span><B>버리기</B> 개정안만 버림 (분석 노트는 남음)</span>
           <span><B>종합만 다시 실행</B> 종합이 실패했을 때</span>
         </Stack>
       </>
@@ -81,32 +81,28 @@ const LEARN: Step[] = [
 
 const CODE: Step[] = [
   {
-    title: <>헤더에서 <B>코드 작성</B> 선택</>,
-    body: <>필요하면 사이드바 4. 기준 구현·화면 매핑에 본보기 코드와 퍼블리싱 화면 경로를 적습니다.</>,
-  },
-  {
-    title: <>BE 만들기: <B>1. BE</B> → <B>BE 실행</B> <Where>대상 파일 탭</Where></>,
-    body: <>파일을 체크하고 단계 <B>1. BE</B>에서 <B>BE 실행</B> → 확인창의 <B>BE 실행</B>. backend와 BE 인계 문서(API·타입·화면 동작)를 씁니다. frontend는 아직 쓰지 않습니다.</>,
+    title: <>BE 만들기 <Where>2단계 BE 작성 탭</Where></>,
+    body: <>목록은 <B>BE 전</B>만 보입니다. JSP를 체크하고 <B>BE 실행</B>. 팝업에서 기준 구현과 JSP마다 퍼블리싱 화면을 묻습니다(분석 노트에서 찾은 후보로 미리 채워 둠, 비우면 하네스가 찾음). backend와 BE 인계 문서를 씁니다.</>,
   },
   {
     title: <>결과 보고 <B>BE 확인</B></>,
-    body: <>결과 파일 탭에서 backend와 인계 문서를 확인합니다. 괜찮으면 대상 파일 탭에서 필터 <B>확인 대기</B> → 파일 체크 → <B>BE 확인</B>. 잘못 눌렀으면 <B>확인 취소</B>.</>,
+    body: <>오른쪽 상세의 <B>인계 문서</B>와 <B>결과 파일</B>로 확인합니다. 괜찮으면 상세의 <B>BE 확인</B>, 여러 개면 필터 <B>확인 대기</B> → 체크 → <B>BE 확인</B>. 잘못 눌렀으면 <B>확인 취소</B>.</>,
   },
   {
-    title: <>FE 만들기: <B>2. FE</B> → <B>FE 실행</B></>,
-    body: <>단계 <B>2. FE</B>로 바꾸고 <B>FE 실행</B> → 확인창의 <B>FE 실행</B>. BE 확인된 파일만 실행되고, 나머지는 확인창에서 빠진다고 알려 줍니다.</>,
+    title: <>FE 만들기 <Where>3단계 FE 작성 탭</Where></>,
+    body: <>목록은 <B>FE 대기</B>(BE 확인된 JSP)만 보입니다. 체크하고 <B>FE 실행</B>. 퍼블리싱 화면을 한 번 더 확인합니다.</>,
   },
   {
-    title: <>결과 확인 <Where>결과 파일 탭</Where></>,
-    body: <>필터 <B>FE 완료</B>로 끝난 파일을 봅니다. BE를 다시 실행하면 확인이 풀리고 <B>FE 다시</B> 표시가 붙으니, 다시 <B>BE 확인</B> → FE 순서로 돌리면 됩니다.</>,
+    title: <>결과 확인</>,
+    body: <>필터 <B>FE 완료</B>로 끝난 JSP를 봅니다. BE를 다시 실행하면 확인이 풀리고 <B>FE 다시</B> 표시가 붙으니, 다시 <B>BE 확인</B> → FE 순서로 돌리면 됩니다.</>,
   },
 ];
 
 const ETC: [ReactNode, string][] = [
-  [<B>중지</B>, '실행 탭. 돌고 있는 작업을 멈춥니다'],
-  [<B>전체</B>, '대상 파일 탭. 보이는 파일을 한 번에 체크·해제 (경로 필터와 함께 쓰면 폴더 단위 선택)'],
-  [<B>조각</B>, '대상 파일 탭 필터. include로만 쓰이는 JSP 조각. 보통은 이관 대상에서 뺍니다'],
-  [<B>새로고침</B>, '결과 파일·학습 결과 탭. 밖에서 파일을 고쳤을 때 다시 읽기'],
+  [<B>실행 로그</B>, '단계 도구 줄 오른쪽 · 헤더의 진행 배지. 실행 로그 창을 다시 엽니다'],
+  [<B>전체</B>, '목록 위. 보이는 JSP를 한 번에 체크·해제 (경로 필터와 함께 쓰면 폴더 단위 선택)'],
+  [<B>조각</B>, '목록 필터. include로만 쓰이는 JSP 조각. 그것을 쓰는 화면과 함께 읽히므로 보통은 따로 돌리지 않습니다'],
+  [<B>아카이브</B>, '단계 도구 줄. 공통 API·SQL·RFC·JS 함수 목록'],
   [<B>하네스·프롬프트 기본값으로</B>, '설정 → 프롬프트 템플릿. 바꾼 프롬프트를 처음 상태로'],
   [<Badge component="span" variant="filled" radius="xl" size="md">말풍선</Badge>, '오른쪽 아래. 사용법을 물어볼 수 있습니다'],
 ];
@@ -117,23 +113,23 @@ export function ManualBody() {
     <Tabs defaultValue="setup">
       <Tabs.List mb="md">
         <Tabs.Tab value="setup">처음 한 번</Tabs.Tab>
-        <Tabs.Tab value="learn" color="violet">학습</Tabs.Tab>
-        <Tabs.Tab value="code">코드 작성</Tabs.Tab>
+        <Tabs.Tab value="analyze" color="violet">1. 분석</Tabs.Tab>
+        <Tabs.Tab value="code">2·3. BE·FE 작성</Tabs.Tab>
         <Tabs.Tab value="etc" color="gray">그 밖의 버튼</Tabs.Tab>
       </Tabs.List>
       <Tabs.Panel value="setup">
-        <Text size="sm" mb="md">학습·코드 작성 모두 이 준비가 먼저입니다.</Text>
+        <Text size="sm" mb="md">분석·코드 작성 모두 이 준비가 먼저입니다.</Text>
         <Steps steps={SETUP} color="gray" />
       </Tabs.Panel>
-      <Tabs.Panel value="learn">
-        <Text size="sm" mb="md">대표 JSP 몇 개로 이 프로젝트의 이관 규칙을 학습시킵니다. TO-BE에는 <code>.harness/</code> 아래 문서만 씁니다.</Text>
-        <Steps steps={LEARN} color="violet" />
-        <Alert color="violet" variant="light" p="xs" mt="md">사람이 꼭 판단할 곳은 4번 승인입니다. 승인 전에는 다음 라운드도 기존 프로필로 학습합니다.</Alert>
+      <Tabs.Panel value="analyze">
+        <Text size="sm" mb="md">JSP를 끝까지 따라가 분석 노트를 씁니다. 코드는 쓰지 않고, TO-BE에는 <code>.harness/screens/&lt;JSP 경로&gt;/</code> 아래 문서만 씁니다.</Text>
+        <Steps steps={ANALYZE} color="violet" />
+        <Alert color="violet" variant="light" p="xs" mt="md">사람이 판단할 곳은 4번 승인입니다. 승인 전에는 다음 분석도 기존 프로필로 합니다.</Alert>
       </Tabs.Panel>
       <Tabs.Panel value="code">
-        <Text size="sm" mb="md">학습한 지식으로 실제 코드를 씁니다. BE를 먼저 만들고, 사람이 확인한 파일만 FE로 넘어갑니다.</Text>
+        <Text size="sm" mb="md">분석한 지식으로 실제 코드를 씁니다. BE를 먼저 만들고, 사람이 확인한 JSP만 FE로 넘어갑니다.</Text>
         <Steps steps={CODE} color="blue" />
-        <Alert color="blue" variant="light" p="xs" mt="md">사람이 꼭 판단할 곳은 3번 BE 확인입니다. AS-IS는 읽기만 하고 결과는 TO-BE 출력 루트에만 씁니다.</Alert>
+        <Alert color="blue" variant="light" p="xs" mt="md">사람이 판단할 곳은 2번 BE 확인입니다. AS-IS는 읽기만 하고 결과는 TO-BE에만 씁니다.</Alert>
       </Tabs.Panel>
       <Tabs.Panel value="etc">
         <Stack gap="sm">

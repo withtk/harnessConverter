@@ -12,6 +12,8 @@ export interface RunPlan {
   merge?: boolean;
   /** 종합만 다시 실행할 라운드 */
   round?: string;
+  /** 실행 전에 알려 줄 주의 사항 (선택에서 뺀 파일, 권장 개수 초과 등) */
+  warnings?: string[];
 }
 
 interface RunConfirmState {

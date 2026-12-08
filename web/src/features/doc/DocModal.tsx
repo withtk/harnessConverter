@@ -9,7 +9,7 @@ const ROOT_LABEL = { tobe: 'TO-BE', profile: '콘솔 프로필 폴더', asis: 'A
 
 function pageTitle(p: DocPage) {
   if (p.type === 'profile') return 'AS-IS 프레임워크 프로필';
-  if (p.type === 'round') return `학습 라운드 ${p.id.toUpperCase()}`;
+  if (p.type === 'round') return `분석 기록 ${p.id.toUpperCase()}`;
   return p.ref.title ?? p.ref.path.split('/').pop() ?? p.ref.path;
 }
 

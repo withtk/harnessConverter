@@ -261,7 +261,7 @@ export interface DocContent {
   asisLinks: string[];
 }
 
-/* ---------- 학습 모드 ---------- */
+/* ---------- JSP 분석 (라운드) ---------- */
 export type LearnInput = Omit<CreateJobInput, 'prompt' | 'reference' | 'screenMap' | 'phase'> & { filePrompt: string; mergePrompt: string };
 export type MergeInput = Omit<LearnInput, 'files' | 'filePrompt'>;
 
@@ -316,6 +316,12 @@ export interface LearnStatus {
   /** 코드 작성 단계별 기록 (TO-BE/.harness/migrated.json). 예전 서버면 없음 */
   code?: Record<string, CodeFileState>;
   asisMismatch: boolean;
+}
+
+/** 퍼블리싱 화면 후보와 출처 */
+export interface ScreenHint {
+  path: string;
+  from: 'handoff' | 'note';
 }
 
 /** 파일 하나의 코드 작성 단계 (시각 ms). BE를 다시 하면 confirmed 는 지워진다 */

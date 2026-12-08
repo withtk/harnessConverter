@@ -1,13 +1,14 @@
-import { ActionIcon, Badge, Box, Burger, Button, Group, Loader, SegmentedControl, Stack, Text, Title, Tooltip, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
-import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconMoon, IconSettings, IconSun } from '@/components/icons';
+import { ActionIcon, Badge, Box, Button, Group, Loader, Stack, Text, Title, Tooltip, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
+import { IconFolder, IconMoon, IconSettings, IconSun } from '@/components/icons';
 import { tokenMissing } from '@/api/client';
 import type { ClaudeLlmInfo } from '@/api/types';
-import { HelpTip } from '@/components';
 import { jobCounts, useJobRunning, useJobStore } from '@/features/job';
 import { useClaudeLlmStore, type LlmProbe } from '@/features/llm/llmStore';
 import { ManualButton } from '@/features/manual/ManualButton';
 import { JobStatusBadge } from '@/features/runConfirm/JobStatusBadge';
-import { useUiStore, type AppMode } from './uiStore';
+import { useConfigStore } from '@/features/config/configStore';
+import { projectLabel } from '@/features/project/ProjectModal';
+import { useUiStore } from './uiStore';
 
 function useStatusText() {
   const connection = useJobStore(s => s.connection);
@@ -25,7 +26,7 @@ function useStatusText() {
   if (connection === 'lost') return '서버 연결 끊김 — 재연결 중';
   if (running && job) {
     const c = jobCounts(job);
-    const what = job.config.kind === 'learn' ? `학습 ${job.config.round?.toUpperCase() ?? ''}` : job.config.kind === 'analyze' ? 'AS-IS 분석' : '이관';
+    const what = job.config.kind === 'learn' ? `분석 ${job.config.round?.toUpperCase() ?? ''}` : job.config.kind === 'analyze' ? '전체 구조 분석' : `${job.config.phase === 'fe' ? 'FE' : 'BE'} 작성`;
     return `${what} 실행 중 · ${c.finished}/${c.total}`;
   }
   return '서버 연결됨';
@@ -40,39 +41,6 @@ function ColorSchemeToggle() {
         {dark ? <IconSun size={16} /> : <IconMoon size={16} />}
       </ActionIcon>
     </Tooltip>
-  );
-}
-
-/** 넓은 화면용 사이드바 접기·펴기 (좁은 화면은 햄버거 버튼) */
-function NavToggle() {
-  const collapsed = useUiStore(s => s.navCollapsed);
-  const toggle = useUiStore(s => s.toggleNav);
-  const label = collapsed ? '입력 패널 펴기' : '입력 패널 접기';
-  return (
-    <Tooltip label={label}>
-      <ActionIcon variant="subtle" color="gray" size="lg" aria-label={label} aria-expanded={!collapsed} onClick={toggle} visibleFrom="sm" style={{ flex: 'none' }}>
-        {collapsed ? <IconLayoutSidebarLeftExpand size={18} /> : <IconLayoutSidebarLeftCollapse size={18} />}
-      </ActionIcon>
-    </Tooltip>
-  );
-}
-
-/** 상단 모드 토글 [학습 | 코드 작성] — 실행 중에도 바꿀 수 있지만 실행 버튼은 작업이 끝날 때까지 잠긴다 */
-function ModeToggle() {
-  const mode = useUiStore(s => s.mode);
-  const setMode = useUiStore(s => s.setMode);
-  return (
-    <Group gap={4} wrap="nowrap" style={{ flex: 'none' }}>
-      <SegmentedControl
-        size="xs"
-        value={mode}
-        onChange={v => setMode(v as AppMode)}
-        color={mode === 'learn' ? 'violet' : 'blue'}
-        data={[{ value: 'learn', label: '학습' }, { value: 'code', label: '코드 작성' }]}
-        aria-label="모드"
-      />
-      <HelpTip help="mode" />
-    </Group>
   );
 }
 
@@ -141,28 +109,46 @@ function LlmBadge() {
   );
 }
 
-export function AppHeader({ navOpened, onToggleNav }: { navOpened: boolean; onToggleNav: () => void }) {
+/** 지금 연 프로젝트 (AS-IS → TO-BE). 누르면 프로젝트 팝업 */
+function ProjectChip() {
+  const asis = useConfigStore(s => s.cfg.asis);
+  const tobe = useConfigStore(s => s.cfg.tobe);
+  const scanDirs = useConfigStore(s => s.cfg.scanDirs);
+  const openProject = useUiStore(s => s.openProject);
+  return (
+    <Tooltip label={asis ? <Stack gap={2}><Text size="xs">AS-IS: {asis}</Text><Text size="xs">TO-BE: {tobe || '–'}</Text><Text size="xs" c="dimmed">누르면 바꿉니다</Text></Stack> : '분석할 프로젝트를 고르세요'} multiline maw={480}>
+      <UnstyledButton
+        onClick={openProject}
+        miw={0}
+        px={10}
+        py={4}
+        style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 'var(--mantine-radius-sm)', display: 'flex', alignItems: 'center', gap: 6 }}
+      >
+        <IconFolder size={14} style={{ flex: 'none' }} />
+        <Text size="sm" ff="monospace" truncate="end">{projectLabel(asis, tobe, scanDirs)}</Text>
+      </UnstyledButton>
+    </Tooltip>
+  );
+}
+
+export function AppHeader() {
   const openSettings = useUiStore(s => s.openSettings);
   const status = useStatusText();
   const connection = useJobStore(s => s.connection);
   const running = useJobRunning();
-  const learn = useUiStore(s => s.mode === 'learn');
 
   return (
     <Group h="100%" px="md" gap="sm" wrap="nowrap">
-      <Burger opened={navOpened} onClick={onToggleNav} hiddenFrom="sm" size="sm" aria-label="입력 패널 열기" />
-      <NavToggle />
-      <Title order={1} fz={16} miw={0} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      <Title order={1} fz={16} style={{ flex: 'none', whiteSpace: 'nowrap' }}>
         코드 분석기
       </Title>
-      <ModeToggle />
-      {learn && <Badge color="violet" variant="filled" tt="none" visibleFrom="md" style={{ flex: 'none' }}>학습 모드</Badge>}
+      <ProjectChip />
       <Box flex={1} />
       {/* 진행 중이면 무엇을·얼마나·남은 시간을 배지로, 아니면 연결 상태 글자 */}
       {running && connection === 'ok' ? (
         <Box visibleFrom="sm" style={{ flex: 'none' }}><JobStatusBadge /></Box>
       ) : (
-        <Text size="sm" c={connection === 'failed' || connection === 'lost' ? 'red' : 'dimmed'} truncate="end" visibleFrom="sm">
+        <Text size="sm" c={connection === 'failed' || connection === 'lost' ? 'red' : 'dimmed'} truncate="end" visibleFrom="md">
           {status}
         </Text>
       )}

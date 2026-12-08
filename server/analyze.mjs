@@ -270,7 +270,7 @@ export const validateProfile = (text, asis) => validateDoc(text, asis, {
   sections: PROFILE_SECTIONS, ...PROFILE_LIMIT, what: '프로필',
 });
 
-/* ---------- 학습 노트·라운드 요약 검증 (학습 모드) ---------- */
+/* ---------- 분석 노트·분석 요약 검증 (JSP 분석) ---------- */
 export const NOTE_SECTIONS = ['요약', 'include 구성', '서버 호출 목록', '호출 사슬', '데이터', 'TO-BE 설계안', '프로필과 다른 점·새로 알게 된 것', '미확인'];
 export const NOTE_LIMIT = { minCited: 2 };
 export const SUMMARY_SECTIONS = ['대상', '새로 알게 된 것', '프로필 변경', '규칙 문서 제안', '다음 라운드 추천', '미확인·충돌'];

@@ -108,7 +108,7 @@ function DescEditor({ k, desc }: { k: string; desc?: ArchiveDesc }) {
   return (
     <Group gap={6} wrap="nowrap" align="flex-start">
       <Text size="xs" c={desc?.desc ? undefined : 'dimmed'} style={{ flex: 1 }}>
-        {desc?.desc || '설명 없음 — 학습 라운드를 승인하면 LLM이 채운 설명이 들어옵니다'}
+        {desc?.desc || '설명 없음 — JSP 분석 결과(프로필 개정안)를 승인하면 LLM이 채운 설명이 들어옵니다'}
         {desc?.desc && <Text span size="10px" c="dimmed"> ({desc.by === 'user' ? '직접 씀' : `LLM · ${desc.round ?? ''}`})</Text>}
       </Text>
       <Anchor component="button" type="button" size="xs" onClick={() => { setDraft(desc?.desc ?? ''); setEditing(true); }}>편집</Anchor>
@@ -384,8 +384,8 @@ export function ArchivePanel({ active }: { active: boolean }) {
         <Alert color="blue" variant="light" title="아카이브가 아직 없습니다">
           <Text size="sm">
             AS-IS 소스를 훑어 여러 화면이 같이 쓰는 API·SQL·RFC·JS 함수를 모읍니다. LLM 없이 몇 초면 끝납니다.
-            만들어 두면 학습·코드 작성 태스크마다 그 화면이 쓰는 항목만 골라 넣고, 이미 TO-BE에 옮긴 것은 재사용하게 합니다.
-            (학습·코드 작성을 실행할 때 없으면 자동으로 만듭니다)
+            만들어 두면 분석·BE·FE 태스크마다 그 화면이 쓰는 항목만 골라 넣고, 이미 TO-BE에 옮긴 것은 재사용하게 합니다.
+            (분석·BE·FE를 실행할 때 없으면 자동으로 만듭니다)
           </Text>
         </Alert>
       ) : filtered && (

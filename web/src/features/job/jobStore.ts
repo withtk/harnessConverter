@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { harnessApi } from '@/api/endpoints';
 import { tokenMissing } from '@/api/client';
-import type { JobEvent, JobMeta, LogEntry } from '@/api/types';
+import type { CodePhase, JobEvent, JobMeta, LogEntry } from '@/api/types';
 import { useUiStore } from '@/app/uiStore';
 import { toast, toastError } from '@/lib/notify';
 import { toJobInput, useConfigStore } from '../config/configStore';
@@ -29,8 +29,8 @@ interface JobState {
   treeVersion: number;
   init: () => Promise<void>;
   attach: (id: string) => void;
-  /** 코드 작성: 지금 단계(BE/FE)로 files 를 실행 */
-  start: (files: string[]) => Promise<void>;
+  /** 코드 작성: phase(BE/FE)로 files 를 실행. warnings 는 실행 팝업에 보여 줄 주의 사항 */
+  start: (files: string[], phase: CodePhase, warnings?: string[]) => Promise<void>;
   stop: () => void;
   retry: () => void;
   selectTask: (tid: string) => void;
@@ -102,15 +102,15 @@ export const useJobStore = create<JobState>()((set, get) => {
       es.onopen = () => set({ connection: 'ok' });
     },
 
-    start: async files => {
+    start: async (files, phase, warnings) => {
+      if (!useConfigStore.getState().cfg.tobe) return void useUiStore.getState().openProject();
+      // 실행 팝업에서 기준 구현·퍼블리싱 화면을 고칠 수 있으니 설정은 확인 뒤에 읽는다
+      if (!(await confirmRun({ kind: 'migrate', phase, files, warnings }))) return;
       const { cfg } = useConfigStore.getState();
-      if (!cfg.tobe) return void toast('TO-BE 경로를 입력하세요');
-      const { phase } = useUiStore.getState();
-      if (!(await confirmRun({ kind: 'migrate', phase, files }))) return;
       try {
         const j = await harnessApi.createJob(toJobInput(cfg, files, phase));
         get().attach(j.id);
-        useUiStore.getState().setMainTab('run');
+        useUiStore.getState().openRun();
         toast(`${phase === 'fe' ? 'FE' : 'BE'} 실행 — 파일 ${files.length}개`);
       } catch (e) {
         toastError(e);

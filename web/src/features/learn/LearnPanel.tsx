@@ -17,7 +17,7 @@ export function LearnPanel() {
   return (
     <>
       <Toolbar>
-        <Text size="sm" fw={600}>학습 라운드</Text>
+        <Text size="sm" fw={600}>JSP 분석 실행 기록</Text>
         <HelpTip help="learnRounds" />
         <Text size="xs" c="dimmed">{tobe ? `${tobe}/.harness/learn/rounds` : 'TO-BE 경로를 입력하세요'} · {rounds.length}개</Text>
         <Toolbar.Spacer />
@@ -25,11 +25,11 @@ export function LearnPanel() {
       </Toolbar>
       {pending.length > 0 && (
         <Alert color="violet" mb="sm" p="xs">
-          {pending.map(r => r.id.toUpperCase()).join(', ')} 승인 대기 중 — 눌러서 요약·변경을 보고 승인하거나 버리세요. 승인 전에는 다음 라운드도 현재 프로필로 학습합니다.
+          {pending.map(r => r.id.toUpperCase()).join(', ')} 승인 대기 중 — 눌러서 요약·프로필 변경을 보고 승인하거나 버리세요. 승인 전에는 다음 분석도 지금 프로필로 합니다.
         </Alert>
       )}
-      {status?.asisMismatch && <Alert color="orange" mb="sm" p="xs">다른 AS-IS 경로로 학습한 라운드가 섞여 있습니다.</Alert>}
-      <ListPanel empty={!rounds.length && '학습 라운드가 없습니다 — 학습 모드에서 JSP 몇 개를 고르고 "학습 실행"을 누르세요'}>
+      {status?.asisMismatch && <Alert color="orange" mb="sm" p="xs">다른 AS-IS 경로로 분석한 기록이 섞여 있습니다.</Alert>}
+      <ListPanel empty={!rounds.length && '분석 기록이 없습니다 — 1단계 분석 탭에서 JSP 몇 개를 고르고 "분석 실행"을 누르세요'}>
         {rounds.map(r => (
           <ListRow
             key={r.id}

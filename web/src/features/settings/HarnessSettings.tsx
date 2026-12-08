@@ -21,7 +21,7 @@ export function HarnessSettings() {
         <NumberField label="동시 실행 수" help="concurrency" min={1} max={8} {...useConfigField('concurrency')} />
         <NumberField label="파일당 제한 시간(분)" help="timeoutMin" min={0} {...useConfigField('timeoutMin')} />
       </SimpleGrid>
-      <TextField mono label="이관 단위 파일 (화면 파일 확장자)" help="exts" placeholder=".jsp" {...useConfigField('exts')} />
+      <TextField mono label="화면 파일 확장자" help="exts" placeholder=".jsp" {...useConfigField('exts')} />
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
         <TextField mono label="BE 검증 명령 (선택)" help="verify" placeholder="cd backend && ./gradlew compileJava -q" {...useConfigField('verify')} />
         <TextField mono label="FE 검증 명령 (선택)" help="feVerify" placeholder="cd frontend && npx tsc --noEmit" {...useConfigField('feVerify')} />

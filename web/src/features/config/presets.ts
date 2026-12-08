@@ -26,7 +26,7 @@ export const PRESETS: readonly Preset[] = [
   },
   {
     // LLM 없이 학습 흐름(노트·개정안·요약)과 코드 작성의 {{note}} 주입을 확인한다. 형식에 맞는 가짜 문서를 쓴다
-    id: 'dry-learn', name: '테스트 (학습·이관 흐름, LLM 없음)', stdin: true, cwd: 'tobe',
+    id: 'dry-learn', name: '테스트 (분석·이관 흐름, LLM 없음)', stdin: true, cwd: 'tobe',
     command: `node {{harness}}/scripts/dry-learn.mjs {{role}} {{asis}} {{file}} {{notePath}} {{proposedPath}} {{summaryPath}} {{profilePath}}`,
   },
   { id: 'custom', name: '직접 입력', stdin: false, cwd: 'tobe', command: '' },

@@ -20,12 +20,15 @@ export function codeStage(s?: CodeFileState): CodeStage {
 export const feStale = (s?: CodeFileState) => !!(s?.fe && s.be && s.be > s.fe);
 
 export const STAGE_BADGE: Record<Exclude<CodeStage, 'none'>, { label: string; color: string; title: string }> = {
-  be: { label: 'BE 완료', color: 'orange', title: 'BE 완료 · 확인 대기 — 인계 문서와 backend를 보고 "BE 확인"을 누르면 FE를 실행할 수 있습니다. 누르면 인계 문서가 열립니다' },
-  confirmed: { label: 'BE 확인', color: 'teal', title: 'BE 확인됨 · FE 대기. 누르면 인계 문서가 열립니다' },
-  fe: { label: 'FE 완료', color: 'green', title: 'BE·FE 모두 완료. 누르면 인계 문서가 열립니다' },
+  be: { label: 'BE 완료', color: 'orange', title: 'BE 완료 · 확인 대기 — 인계 문서와 backend를 보고 "BE 확인"을 누르면 FE를 실행할 수 있습니다' },
+  confirmed: { label: 'BE 확인', color: 'teal', title: 'BE 확인됨 · FE 대기' },
+  fe: { label: 'FE 완료', color: 'green', title: 'BE·FE 모두 완료' },
   legacy: { label: '이관됨', color: 'green', title: '단계를 나누기 전에 한 번에(BE+FE) 이관한 파일' },
 };
 
-/** BE 인계 문서 (TO-BE/.harness/handoff/<JSP 경로>.md) — 문서 팝업에서 보고 고칠 수 있다 */
-export const handoffDoc = (rel: string) => ({ root: 'tobe' as const, path: `.harness/handoff/${rel}.md`, title: `BE 인계: ${rel}` });
+/** JSP 하나 = 폴더 하나: TO-BE/.harness/screens/<JSP 경로>/ (note-rN.md 분석 노트, handoff.md BE 인계 문서) */
+const screenPath = (rel: string, name: string) => `.harness/screens/${rel}/${name}`;
+export const handoffDoc = (rel: string) => ({ root: 'tobe' as const, path: screenPath(rel, 'handoff.md'), title: `BE 인계: ${rel}` });
+export const noteDoc = (rel: string, round: string) => ({ root: 'tobe' as const, path: screenPath(rel, `note-${round}.md`), title: `분석 노트 ${round.toUpperCase()}: ${rel}` });
+export const asisDoc = (rel: string) => ({ root: 'asis' as const, path: rel, title: `AS-IS: ${rel}` });
 export const openHandoff = (rel: string) => openDoc(handoffDoc(rel));

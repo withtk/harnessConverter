@@ -1,60 +1,70 @@
 import { create } from 'zustand';
 import { storage } from '@/lib/storage';
 
-export type MainTab = 'files' | 'run' | 'out' | 'learn' | 'archive';
-export type SettingsTab = 'llm' | 'harness' | 'prompt';
-/** 학습: 몇 개만 골라 학습 노트·프로필 개정 / 코드 작성: 쌓인 지식으로 이관 */
-export type AppMode = 'learn' | 'code';
+/**
+ * 작업 단계 — 화면 맨 위 탭 하나로 고른다
+ * - analyze: JSP 분석 (분석 노트 → 전체 구조 프로필 개정)
+ * - be: 코드 작성 1단계 (backend + BE 인계 문서)
+ * - fe: 코드 작성 2단계 (BE 확인된 파일의 frontend)
+ */
+export type Step = 'analyze' | 'be' | 'fe';
+export type SettingsTab = 'llm' | 'context' | 'harness' | 'prompt';
+/** 단계 화면 위에 띄우는 큰 팝업 */
+export type Panel = 'rounds' | 'archive' | 'output';
 /** 코드 작성 단계: BE(backend + 인계 문서) → 사람 확인 → FE(frontend) */
 export type CodePhase = 'be' | 'fe';
 
-/** 모드마다 보이는 메인 탭 */
-export const MODE_TABS: Record<AppMode, MainTab[]> = {
-  learn: ['files', 'run', 'learn', 'archive'],
-  code: ['files', 'run', 'out', 'archive'],
-};
+export const STEPS: Step[] = ['analyze', 'be', 'fe'];
+export const STEP_LABEL: Record<Step, string> = { analyze: '분석', be: 'BE 작성', fe: 'FE 작성' };
+export const STEP_COLOR: Record<Step, string> = { analyze: 'violet', be: 'blue', fe: 'teal' };
+/** 코드 작성 단계면 BE/FE, 분석이면 null */
+export const stepPhase = (s: Step): CodePhase | null => (s === 'analyze' ? null : s);
 
 interface UiState {
-  mode: AppMode;
-  phase: CodePhase;
-  mainTab: MainTab;
+  step: Step;
+  /** 실행 로그 창 (아래에서 올라오는 창) */
+  runOpen: boolean;
+  panel: Panel | null;
+  projectOpen: boolean;
   settingsOpened: boolean;
   settingsTab: SettingsTab;
-  /** 넓은 화면에서 사이드바 접기 (좁은 화면은 햄버거 버튼으로 따로 연다) */
-  navCollapsed: boolean;
-  toggleNav: () => void;
-  setMode: (m: AppMode) => void;
-  setPhase: (p: CodePhase) => void;
-  setMainTab: (t: MainTab) => void;
+  setStep: (s: Step) => void;
+  openRun: () => void;
+  closeRun: () => void;
+  openPanel: (p: Panel) => void;
+  closePanel: () => void;
+  openProject: () => void;
+  closeProject: () => void;
   openSettings: (tab?: SettingsTab) => void;
   closeSettings: () => void;
   setSettingsTab: (t: SettingsTab) => void;
 }
 
-// storage 는 안에서 try/catch — 막힌 브라우저에서도 기본값(코드 작성)으로 동작
-const savedMode = storage.get<string>('mode', 'code') === 'learn' ? 'learn' : 'code';
+/** 예전 저장값(mode: learn|code, phase: be|fe)도 읽는다 */
+function savedStep(): Step {
+  const s = storage.get<string>('step', '');
+  if (s === 'analyze' || s === 'be' || s === 'fe') return s;
+  if (storage.get<string>('mode', 'code') === 'learn') return 'analyze';
+  return storage.get<string>('phase', 'be') === 'fe' ? 'fe' : 'be';
+}
 
 export const useUiStore = create<UiState>()(set => ({
-  mode: savedMode,
-  phase: storage.get<string>('phase', 'be') === 'fe' ? 'fe' : 'be',
-  mainTab: 'files',
+  step: savedStep(),
+  runOpen: false,
+  panel: null,
+  projectOpen: false,
   settingsOpened: false,
   settingsTab: 'llm',
-  navCollapsed: storage.get<boolean>('navCollapsed', false) === true,
-  toggleNav: () => set(s => {
-    storage.set('navCollapsed', !s.navCollapsed);
-    return { navCollapsed: !s.navCollapsed };
-  }),
-  setMode: mode => {
-    storage.set('mode', mode);
-    // 지금 탭이 그 모드에 없으면 대상 파일로
-    set(s => ({ mode, mainTab: MODE_TABS[mode].includes(s.mainTab) ? s.mainTab : 'files' }));
+  setStep: step => {
+    storage.set('step', step);
+    set({ step });
   },
-  setPhase: phase => {
-    storage.set('phase', phase);
-    set({ phase });
-  },
-  setMainTab: mainTab => set(s => ({ mainTab: MODE_TABS[s.mode].includes(mainTab) ? mainTab : s.mainTab })),
+  openRun: () => set({ runOpen: true, panel: null }),
+  closeRun: () => set({ runOpen: false }),
+  openPanel: panel => set({ panel }),
+  closePanel: () => set({ panel: null }),
+  openProject: () => set({ projectOpen: true }),
+  closeProject: () => set({ projectOpen: false }),
   openSettings: tab => set(s => ({ settingsOpened: true, settingsTab: tab ?? s.settingsTab })),
   closeSettings: () => set({ settingsOpened: false }),
   setSettingsTab: settingsTab => set({ settingsTab }),
