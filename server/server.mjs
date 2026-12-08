@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// JSP 이관 하네스 콘솔 — 로컬 서버 (의존성 없음, Node 18+)
+// 코드 분석기 — 로컬 서버 (의존성 없음, Node 18+)
 // 브라우저(web/ React 앱, 빌드 결과 web/dist) ↔ 이 서버 ↔ 하네스 CLI(claude, aider, opencode 등)
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -1242,7 +1242,7 @@ const clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n
 async function helpSystemPrompt() {
   const docs = await Promise.all(HELP_DOCS.map(async rel =>
     `<document path="${rel}">\n${await fs.readFile(path.join(DIR, rel), 'utf8').catch(() => '(없음)')}\n</document>`));
-  return `당신은 "JSP 이관 하네스 콘솔"의 사용법 도우미입니다. 사용자는 이 콘솔 화면을 쓰는 사람입니다.
+  return `당신은 "코드 분석기"의 사용법 도우미입니다. 사용자는 이 콘솔 화면을 쓰는 사람입니다.
 
 - 아래 문서를 근거로 한국어로 짧고 정확하게 답하세요. 화면에 보이는 이름(버튼·탭·입력 항목)을 그대로 쓰세요.
 - 문서로 부족하면 작업 폴더(콘솔 소스: server/, web/src/, docs/)를 Read·Grep·Glob 으로 찾아 확인한 뒤 답하세요. 추측은 추측이라고 밝히세요.
@@ -1516,6 +1516,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => console.log(`JSP 이관 하네스 콘솔: http://${HOST}:${PORT}/`));
+server.listen(PORT, HOST, () => console.log(`코드 분석기: http://${HOST}:${PORT}/`));
 const shutdown = () => { for (const j of jobs.values()) for (const t of j.tasks) killTree(t.proc, { sync: true }); process.exit(0); };
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);

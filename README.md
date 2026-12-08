@@ -1,4 +1,4 @@
-# JSP 이관 하네스 콘솔
+# 코드 분석기
 
 화면에서 AS-IS/TO-BE 경로를 지정하고, JSP 파일마다 하네스 CLI(기본: Claude Code)를 실행해 Spring Boot + React로 이관한다. LLM은 콘솔에서 고르지 않고, Claude Code가 자기 설정대로 연결한 LLM(로컬 Qwen, DeepSeek 등 포함)을 그대로 쓴다.
 

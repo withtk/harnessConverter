@@ -153,7 +153,7 @@ export function AppHeader({ navOpened, onToggleNav }: { navOpened: boolean; onTo
       <Burger opened={navOpened} onClick={onToggleNav} hiddenFrom="sm" size="sm" aria-label="입력 패널 열기" />
       <NavToggle />
       <Title order={1} fz={16} miw={0} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        JSP → Spring Boot + React 이관 콘솔
+        코드 분석기
       </Title>
       <ModeToggle />
       {learn && <Badge color="violet" variant="filled" tt="none" visibleFrom="md" style={{ flex: 'none' }}>학습 모드</Badge>}
