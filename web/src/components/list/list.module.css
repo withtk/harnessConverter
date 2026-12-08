@@ -20,12 +20,14 @@
     cursor: pointer;
   }
 
-  &[data-clickable]:hover,
-  &[data-selected] {
+  &[data-clickable]:hover {
     background: var(--mantine-color-default-hover);
   }
 
-  &[data-selected] {
+  /* 고른 행은 폴더 행(회색)과 헷갈리지 않게 주 색으로 */
+  &[data-selected],
+  &[data-selected]:hover {
+    background: var(--mantine-primary-color-light);
     box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
   }
 

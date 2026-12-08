@@ -20,3 +20,14 @@
     box-shadow: none;
   }
 }
+
+/* 단계 화면의 JSP 목록: 남은 높이를 채우고 그 안에서 스크롤 (좁은 화면에선 60vh까지) */
+.list {
+  flex: 1 1 0;
+  min-height: 0;
+
+  @media (max-width: 62em) {
+    flex: none;
+    min-height: 200px;
+  }
+}

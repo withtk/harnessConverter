@@ -13,6 +13,10 @@ import classes from './runConfirm.module.css';
 export const KIND_LABEL: Record<JobKind, string> = { analyze: '전체 구조 분석', learn: 'JSP 분석', migrate: '코드 작성' };
 export const KIND_COLOR: Record<JobKind, string> = { analyze: 'violet', learn: 'violet', migrate: 'blue' };
 
+/** 제목 앞 배지: 화면의 단계 탭과 같은 이름 */
+const planStep = (p: RunPlan) =>
+  p.kind === 'migrate' ? (p.phase === 'fe' ? '3단계' : '2단계') : p.kind === 'learn' ? '1단계' : '전체 구조';
+
 const planTitle = (p: RunPlan) =>
   p.kind === 'migrate' ? `${p.phase === 'fe' ? 'FE' : 'BE'} 작성`
     : p.kind === 'learn' ? (p.files.length ? 'JSP 분석' : `${p.round?.toUpperCase() ?? ''} 종합만 다시`)
@@ -243,7 +247,7 @@ export function RunConfirmModal() {
       size={asks ? 720 : 560}
       title={plan && (
         <Group gap={8}>
-          <Badge color={plan.kind === 'migrate' && plan.phase === 'fe' ? 'teal' : KIND_COLOR[plan.kind]} variant="light" tt="none">{KIND_LABEL[plan.kind]}</Badge>
+          <Badge color={plan.kind === 'migrate' && plan.phase === 'fe' ? 'teal' : KIND_COLOR[plan.kind]} variant="light" tt="none">{planStep(plan)}</Badge>
           <Text fw={700}>{planTitle(plan)} 실행</Text>
         </Group>
       )}
@@ -259,7 +263,7 @@ export function RunConfirmModal() {
           )}
           {asks && <InputsSection plan={plan} value={inputs} onChange={setInputs} hints={hints} />}
           <PlanBody plan={plan} />
-          <Group justify="flex-end" gap="xs">
+          <Group justify="flex-end" gap="xs" className={classes.footer}>
             <Button variant="default" onClick={() => answer(false)}>취소</Button>
             <Button color={plan.kind === 'migrate' && plan.phase === 'fe' ? 'teal' : KIND_COLOR[plan.kind]} onClick={run} data-autofocus>실행</Button>
           </Group>

@@ -167,42 +167,44 @@ export function FilesPanel() {
   return (
     <>
       <SkippedDirsNotice />
-      <Toolbar>
-        <CheckField
-          label="전체"
-          value={allOn}
-          indeterminate={visibleChecked > 0 && !allOn}
-          onChange={on => setChecked(visible.map(f => f.rel), on)}
-        />
-        <TextField mono w={200} placeholder="경로 필터 (예: board/)" value={filter} onChange={setFilter} />
+      <Toolbar wrap="nowrap">
         <Group gap={4} wrap="nowrap">
           <SegmentedControl size="xs" value={badge} onChange={v => setBadge(v as Filter)} data={FILTERS[step]} aria-label="목록 필터" />
           <HelpTip help="fileFilter" />
         </Group>
+        <TextField mono flex={1} miw={120} placeholder="경로 필터 (예: board/)" value={filter} onChange={setFilter} />
       </Toolbar>
       <Group gap="xs" mb={6} justify="space-between" wrap="wrap">
-        <Group gap={4}>
-          <SegmentedControl
-            size="xs"
-            value={view}
-            onChange={v => setView(v as ViewMode)}
-            data={[{ value: 'tree', label: '폴더별' }, { value: 'list', label: '목록' }]}
-            aria-label="보기 방식"
+        <Group gap={10}>
+          <CheckField
+            label="모두 선택"
+            value={allOn}
+            indeterminate={visibleChecked > 0 && !allOn}
+            onChange={on => setChecked(visible.map(f => f.rel), on)}
           />
-          {view === 'tree' && visible.length > 0 && (
-            <>
-              <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setCollapsed(new Set())}>모두 펼치기</Button>
-              <Button size="compact-xs" variant="subtle" color="gray" disabled={!!filter.trim()} onClick={() => setCollapsed(new Set(allDirPaths(tree)))}>모두 접기</Button>
-            </>
-          )}
+          <Group gap={4}>
+            <SegmentedControl
+              size="xs"
+              value={view}
+              onChange={v => setView(v as ViewMode)}
+              data={[{ value: 'tree', label: '폴더별' }, { value: 'list', label: '목록' }]}
+              aria-label="보기 방식"
+            />
+            {view === 'tree' && visible.length > 0 && (
+              <>
+                <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setCollapsed(new Set())}>모두 펼치기</Button>
+                <Button size="compact-xs" variant="subtle" color="gray" disabled={!!filter.trim()} onClick={() => setCollapsed(new Set(allDirPaths(tree)))}>모두 접기</Button>
+              </>
+            )}
+          </Group>
         </Group>
         <Text size="xs" c="dimmed">
           {result ? `보이는 ${visible.length} · 전체 JSP ${result.files.length}개${fragmentCount ? ` (조각 ${fragmentCount})` : ''}` : ''}
         </Text>
       </Group>
       <ListPanel
-        mah="calc(100vh - 330px)"
-        mih={200}
+        className={classes.list}
+        mah={{ base: '60vh', md: 'none' }}
         empty={
           !result ? (
             <Stack align="center" gap="xs">

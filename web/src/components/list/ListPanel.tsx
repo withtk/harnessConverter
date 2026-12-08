@@ -13,9 +13,9 @@ interface Props extends PaperProps {
 }
 
 /** 테두리 있는 스크롤 목록 상자 — ListRow 를 담는다 */
-export function ListPanel({ children, empty, mah = '60vh', ...rest }: Props) {
+export function ListPanel({ children, empty, mah = '60vh', className, ...rest }: Props) {
   return (
-    <Paper withBorder radius="md" mah={mah} className={classes.panel} {...rest}>
+    <Paper withBorder radius="md" mah={mah} className={className ? `${classes.panel} ${className}` : classes.panel} {...rest}>
       {children}
       {empty ? <Empty>{empty}</Empty> : null}
     </Paper>

@@ -77,3 +77,14 @@
 .eta {
   font-size: 16px;
 }
+
+/* 실행·취소 버튼은 팝업 내용이 길어도 아래에 붙어 늘 보인다 */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: -4px;
+  padding-block: 10px;
+  border-top: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-body);
+}

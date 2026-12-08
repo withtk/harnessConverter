@@ -1,7 +1,7 @@
 import { Fragment, type CSSProperties } from 'react';
 import { Badge, Button, Divider, Group, Text } from '@mantine/core';
 import { STEP_COLOR, STEP_LABEL, STEPS, useUiStore, type Step } from '@/app/uiStore';
-import { HelpTip, SplitPane } from '@/components';
+import { HelpTip } from '@/components';
 import { IconChevronRight, IconFileSearch, IconScan } from '@/components/icons';
 import { useJobRunning, useJobStore } from '../job';
 import { useLearnStore } from '../learn/learnStore';
@@ -137,10 +137,13 @@ function StepTools() {
 /** 본문: 단계 탭 → 단계 도구 → 왼쪽 JSP 목록 / 오른쪽 상세 */
 export function Workspace() {
   return (
-    <>
+    <div className={classes.page}>
       <StepBar />
       <StepTools />
-      <SplitPane left={<FilesPanel />} right={<FileDetail />} />
-    </>
+      <div className={classes.body}>
+        <div className={classes.left}><FilesPanel /></div>
+        <div className={classes.right}><FileDetail /></div>
+      </div>
+    </div>
   );
 }
