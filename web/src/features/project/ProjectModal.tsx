@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { Alert, Button, Group, Modal, Pill, Stack, Text } from '@mantine/core';
 import { PathField, TextField } from '@/components';
 import { useUiStore } from '@/app/uiStore';
 import { useConfigStore } from '../config/configStore';
 import { useScanStore } from '../scan/scanStore';
+import { forgetPath, loadRecent, rememberPaths, samePath, tailPath, type RecentKind } from './recentPaths';
 
 const folderName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
 
@@ -12,6 +13,37 @@ export function projectLabel(asis: string, tobe: string, scanDirs: string) {
   if (!asis.trim()) return '프로젝트를 여세요';
   const dirs = scanDirs.trim() ? ` (${scanDirs.trim()})` : '';
   return `${folderName(asis)}${dirs} → ${tobe.trim() ? folderName(tobe) : 'TO-BE 미지정'}`;
+}
+
+/** 경로 칸 아래 "최근": 예전에 열었던 경로를 눌러 바로 고른다. × 로 목록에서 뺀다 */
+function RecentPathChips({ paths, current, onPick, onForget }: {
+  paths: string[]; current: string; onPick: (p: string) => void; onForget: (p: string) => void;
+}) {
+  const shown = paths.filter(p => !samePath(p, current));
+  if (!shown.length) return null;
+  return (
+    <Group gap={6} mt={-4}>
+      <Text size="xs" c="dimmed">최근</Text>
+      {shown.map(p => (
+        <Pill
+          key={p}
+          size="md"
+          withRemoveButton
+          onRemove={() => onForget(p)}
+          removeButtonProps={{ 'aria-label': `최근 목록에서 빼기: ${p}` }}
+          title={p}
+          role="button"
+          tabIndex={0}
+          aria-label={`이 경로로: ${p}`}
+          onClick={() => onPick(p)}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p); } }}
+          style={{ cursor: 'pointer', fontFamily: 'var(--mantine-font-family-monospace)' }}
+        >
+          {tailPath(p)}
+        </Pill>
+      ))}
+    </Group>
+  );
 }
 
 /**
@@ -29,20 +61,29 @@ export function ProjectModal() {
   const [asis, setAsis] = useState(cfg.asis);
   const [tobe, setTobe] = useState(cfg.tobe);
   const [scanDirs, setScanDirs] = useState(cfg.scanDirs);
+  const [recent, setRecent] = useState(loadRecent);
 
   // 열 때마다 지금 값으로
   useEffect(() => {
-    if (opened) { setAsis(cfg.asis); setTobe(cfg.tobe); setScanDirs(cfg.scanDirs); }
+    if (opened) { setAsis(cfg.asis); setTobe(cfg.tobe); setScanDirs(cfg.scanDirs); setRecent(loadRecent()); }
   }, [opened]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const forget = (kind: RecentKind) => (p: string) => setRecent(forgetPath(kind, p));
 
   const first = !cfg.asis.trim() || !cfg.tobe.trim();
   const same = !!asis.trim() && asis.trim() === tobe.trim();
   const ready = !!asis.trim() && !!tobe.trim() && !same;
 
   const submit = async () => {
+    const prev = { asis: cfg.asis, tobe: cfg.tobe };
     update({ asis: asis.trim(), tobe: tobe.trim(), scanDirs: scanDirs.trim() });
     // 스캔이 되면 닫고, 경로가 틀려 안 되면 팝업을 그대로 두어 바로 고치게 한다
-    if (await scan([])) close();
+    if (await scan([])) {
+      // 스캔된 경로만 최근 목록에 (바꾸기 전 경로도 함께 — 이 기능 전부터 쓰던 경로를 잃지 않게)
+      rememberPaths('asis', prev.asis, asis);
+      setRecent(rememberPaths('tobe', prev.tobe, tobe));
+      close();
+    }
   };
 
   return (
@@ -56,8 +97,10 @@ export function ProjectModal() {
       <Stack gap="sm">
         {first && <Text size="sm" c="dimmed">분석할 레거시 소스와 결과를 쓸 폴더를 고르세요. 한 번 고르면 이 브라우저에 저장됩니다.</Text>}
         <PathField label="AS-IS 소스 (읽기만 합니다)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
+        <RecentPathChips paths={recent.asis} current={asis} onPick={setAsis} onForget={forget('asis')} />
         <TextField mono label="그중 분석할 폴더 (선택)" help="scanDirs" placeholder="apx3 — 비우면 AS-IS 전체" value={scanDirs} onChange={setScanDirs} />
         <PathField label="TO-BE (분석 노트·코드를 쓰는 곳)" help="tobe" placeholder="/work/new-shop" value={tobe} onChange={setTobe} />
+        <RecentPathChips paths={recent.tobe} current={tobe} onPick={setTobe} onForget={forget('tobe')} />
         {same && <Alert color="red" p="xs">TO-BE는 AS-IS와 다른 폴더여야 합니다.</Alert>}
         {scanError && !scanning && <Alert color="red" p="xs">스캔하지 못했습니다: {scanError}</Alert>}
         <Group justify="flex-end" mt="xs">
