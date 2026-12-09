@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { ActionIcon, Button, CloseButton, Loader, Paper, Text, Textarea, Tooltip, UnstyledButton } from '@mantine/core';
 import { IconMessageCircle, IconRefresh, IconSend, IconX } from '@/components/icons';
 import { Markdown } from '@/components';
 import { useNow } from '@/lib/useNow';
 import { useAssistantStore, type ChatMessage } from './assistantStore';
 import { assistantPanelRef } from './panelRef';
+import { usePanelSize, type Edge } from './usePanelSize';
 import classes from './assistant.module.css';
 
 const GENERAL_SUGGESTIONS = [
@@ -40,6 +41,7 @@ function AssistantPanel() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const now = useNow(!!pending);
+  const { size, resizing, startResize, resetSize } = usePanelSize();
 
   useEffect(() => { inputRef.current?.focus(); }, [focusKey]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [messages.length, !!pending]);
@@ -59,6 +61,8 @@ function AssistantPanel() {
     <Paper
       ref={assistantPanelRef}
       className={classes.panel}
+      style={{ '--panel-w': `${size.w}px`, '--panel-h': `${size.h}px` } as CSSProperties}
+      data-resizing={resizing || undefined}
       shadow="xl"
       withBorder
       role="dialog"
@@ -66,6 +70,17 @@ function AssistantPanel() {
       // 설정 창 위에서 Esc 를 눌러도 설정 창이 아니라 이 팝업만 닫히게
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); close(); } }}
     >
+      {(['top', 'left', 'corner'] as Edge[]).map(edge => (
+        <div
+          key={edge}
+          className={classes.resize}
+          data-edge={edge}
+          onPointerDown={startResize(edge)}
+          onDoubleClick={resetSize}
+          title="끌어서 크기 조절 · 두 번 눌러 원래 크기"
+          aria-hidden
+        />
+      ))}
       <div className={classes.header}>
         <Text fw={600} size="sm">사용법 질문</Text>
         <Text size="xs" c="dimmed" className={classes.headerHint}>README·docs 기준, Claude Code가 답합니다</Text>

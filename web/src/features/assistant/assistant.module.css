@@ -15,11 +15,37 @@
 .fab { box-shadow: var(--mantine-shadow-lg); }
 
 .panel {
-  width: min(400px, calc(100vw - 32px));
-  height: min(600px, calc(100vh - 110px));
+  position: relative;
+  /* 크기는 usePanelSize 가 --panel-w/h 로 넘긴다. 창이 줄어도 화면 밖으로 나가지 않게 */
+  width: min(var(--panel-w, 400px), calc(100vw - 32px));
+  height: min(var(--panel-h, 600px), calc(100vh - 110px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* 끄는 동안 글자가 선택되지 않게 */
+  &[data-resizing] { user-select: none; }
+}
+
+/* 크기 조절 손잡이: 오른쪽 아래에 붙어 있으므로 위·왼쪽 가장자리와 왼쪽 위 모서리 */
+.resize {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+  &[data-edge='top'] { top: 0; left: 12px; right: 0; height: 6px; cursor: ns-resize; }
+  &[data-edge='left'] { left: 0; top: 12px; bottom: 0; width: 6px; cursor: ew-resize; }
+  &[data-edge='corner'] {
+    top: 0; left: 0; width: 14px; height: 14px; cursor: nwse-resize;
+    /* 모서리에 작은 표시 */
+    &::after {
+      content: '';
+      position: absolute;
+      top: 3px; left: 3px; width: 7px; height: 7px;
+      border-top: 2px solid var(--mantine-color-default-border);
+      border-left: 2px solid var(--mantine-color-default-border);
+      border-top-left-radius: 3px;
+    }
+    &:hover::after { border-color: var(--mantine-primary-color-filled); }
+  }
 }
 
 .header {
