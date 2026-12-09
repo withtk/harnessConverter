@@ -2,10 +2,10 @@ import { ActionIcon, Badge, Box, Button, Group, Loader, Stack, Text, Title, Tool
 import { IconFolder, IconMoon, IconSettings, IconSun } from '@/components/icons';
 import { tokenMissing } from '@/api/client';
 import type { ClaudeLlmInfo } from '@/api/types';
-import { jobCounts, useJobRunning, useJobStore } from '@/features/job';
+import { jobCounts, UsageBadge, useJobRunning, useJobStore } from '@/features/job';
 import { useClaudeLlmStore, type LlmProbe } from '@/features/llm/llmStore';
 import { ManualButton } from '@/features/manual/ManualButton';
-import { JobStatusBadge } from '@/features/runConfirm/JobStatusBadge';
+import { JobActivity, JobStatusBadge } from '@/features/runConfirm/JobStatusBadge';
 import { useConfigStore } from '@/features/config/configStore';
 import { projectLabel } from '@/features/project/ProjectModal';
 import { useUiStore } from './uiStore';
@@ -26,7 +26,7 @@ function useStatusText() {
   if (connection === 'lost') return '서버 연결 끊김 — 재연결 중';
   if (running && job) {
     const c = jobCounts(job);
-    const what = job.config.kind === 'learn' ? `분석 ${job.config.round?.toUpperCase() ?? ''}` : job.config.kind === 'analyze' ? '전체 구조 분석' : `${job.config.phase === 'fe' ? 'FE' : 'BE'} 작성`;
+    const what = job.config.kind === 'learn' ? `분석 ${job.config.round?.toUpperCase() ?? ''}` : job.config.kind === 'analyze' ? '전체 구조 분석' : '코드 작성(예전)';
     return `${what} 실행 중 · ${c.finished}/${c.total}`;
   }
   return '서버 연결됨';
@@ -146,12 +146,16 @@ export function AppHeader() {
       <Box flex={1} />
       {/* 진행 중이면 무엇을·얼마나·남은 시간을 배지로, 아니면 연결 상태 글자 */}
       {running && connection === 'ok' ? (
-        <Box visibleFrom="sm" style={{ flex: 'none' }}><JobStatusBadge /></Box>
+        <>
+          <JobActivity />
+          <Box visibleFrom="sm" style={{ flex: 'none' }}><JobStatusBadge /></Box>
+        </>
       ) : (
         <Text size="sm" c={connection === 'failed' || connection === 'lost' ? 'red' : 'dimmed'} truncate="end" visibleFrom="md">
           {status}
         </Text>
       )}
+      {connection === 'ok' && <UsageBadge />}
       <Group gap="xs" wrap="nowrap" style={{ flex: 'none' }}>
         <LlmBadge />
         <ColorSchemeToggle />

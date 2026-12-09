@@ -14,6 +14,21 @@ export interface TaskMeta {
   exitCode?: number | null;
   verifyCode?: number | null;
   lines?: number;
+  /** Claude Code stream-json 에서 읽은 토큰 사용량 (다른 하네스는 없음) */
+  usage?: TokenUsage | null;
+  /** 실행 중일 때 LLM이 지금 하는 일 (예: "Read /a/b.jsp", "생각 중") */
+  activity?: string | null;
+}
+
+export interface TokenUsage {
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  /** LLM 호출 수 */
+  turns: number;
+  /** Claude Code 가 계산한 비용 (끝난 뒤) */
+  costUsd?: number;
 }
 
 export interface JobConfig {

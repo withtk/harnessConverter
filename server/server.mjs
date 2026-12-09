@@ -770,7 +770,7 @@ async function approveRound(asis, id, text) {
 }
 
 /* ---------- 작업(job) ---------- */
-const taskMeta = t => ({ id: t.id, file: t.file, ...(t.role && { role: t.role }), status: t.status, startedAt: t.startedAt, endedAt: t.endedAt, exitCode: t.exitCode, verifyCode: t.verifyCode, lines: t.log.length });
+const taskMeta = t => ({ id: t.id, file: t.file, ...(t.role && { role: t.role }), status: t.status, startedAt: t.startedAt, endedAt: t.endedAt, exitCode: t.exitCode, verifyCode: t.verifyCode, lines: t.log.length, ...(t.usage && { usage: t.usage }), ...(t.status === 'running' && t.activity && { activity: t.activity }) });
 const jobMeta = j => ({ id: j.id, createdAt: j.createdAt, status: j.status, config: j.config, tasks: j.tasks.map(taskMeta) });
 
 function emit(job, ev) {
@@ -782,6 +782,47 @@ const emitTask = (job, t) => emit(job, { type: 'task', task: taskMeta(t) });
 const emitJob = job => emit(job, { type: 'job', status: job.status });
 async function saveJob(job) {
   try { await fs.mkdir(path.join(RUNS, job.id), { recursive: true }); await fs.writeFile(path.join(RUNS, job.id, 'job.json'), JSON.stringify(jobMeta(job), null, 2)); } catch {}
+}
+/** Claude Code stream-json 한 줄에서 토큰 사용량·지금 하는 일을 읽는다. 바뀌었으면 true */
+function trackStream(t, line) {
+  if (line[0] !== '{') return false;
+  let j; try { j = JSON.parse(line); } catch { return false; }
+  const num = v => (Number.isFinite(v) ? v : 0);
+  const fromUsage = u => ({ input: num(u.input_tokens), cacheRead: num(u.cache_read_input_tokens), cacheWrite: num(u.cache_creation_input_tokens), output: num(u.output_tokens) });
+  if (j.type === 'assistant' && j.message) {
+    let changed = false;
+    // 한 응답이 블록마다 여러 줄로 나뉘어 같은 usage 가 반복되므로 메시지 id 로 묶는다
+    if (j.message.usage) {
+      (t.msgUsage ||= new Map()).set(j.message.id || `m${t.msgUsage.size}`, fromUsage(j.message.usage));
+      const sum = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+      for (const u of t.msgUsage.values()) for (const k in sum) sum[k] += u[k];
+      t.usage = { ...sum, turns: t.msgUsage.size };
+      changed = true;
+    }
+    const tool = (j.message.content || []).filter(c => c.type === 'tool_use').pop();
+    if (tool) {
+      const i = tool.input || {};
+      const target = String(i.file_path ?? i.pattern ?? i.path ?? i.command ?? '');
+      t.activity = `${tool.name}${target ? ' ' + (target.length > 80 ? '…' + target.slice(-79) : target) : ''}`;
+      changed = true;
+    } else if ((j.message.content || []).some(c => c.type === 'text' || c.type === 'thinking')) {
+      if (t.activity !== '생각 중') { t.activity = '생각 중'; changed = true; }
+    }
+    return changed;
+  }
+  if (j.type === 'result') {
+    // 끝날 때 Claude Code 가 낸 합계가 정확하다
+    if (j.usage) t.usage = { ...fromUsage(j.usage), turns: num(j.num_turns) || t.usage?.turns || 0 };
+    if (Number.isFinite(j.total_cost_usd)) t.usage = { ...(t.usage || { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, turns: 0 }), costUsd: j.total_cost_usd };
+    t.activity = null;
+    return true;
+  }
+  return false;
+}
+/** 사용량·활동이 바뀌면 화면에 알린다 (초당 한 번까지) */
+function emitProgress(job, t) {
+  if (t.progressTimer) return;
+  t.progressTimer = setTimeout(() => { t.progressTimer = null; if (t.status === 'running') emitTask(job, t); }, 1000);
 }
 function logLine(job, t, s, l) {
   const entry = { s, l, ts: Date.now() };
@@ -800,7 +841,7 @@ function runProc(job, t, run, cwd, input, timeoutMin) {
     try { p = spawnResolved(run, { cwd, env: job.env, detached: true }); }
     catch (e) { logLine(job, t, 'err', e.message); return resolve(-1); }
     t.proc = p;
-    const out = lineSplitter(l => logLine(job, t, 'out', l)), err = lineSplitter(l => logLine(job, t, 'err', l));
+    const out = lineSplitter(l => { logLine(job, t, 'out', l); if (trackStream(t, l)) emitProgress(job, t); }), err = lineSplitter(l => logLine(job, t, 'err', l));
     p.stdout.on('data', out.push); p.stderr.on('data', err.push);
     const timer = timeoutMin > 0 ? setTimeout(() => { logLine(job, t, 'sys', `제한 시간 ${timeoutMin}분 초과 — 종료`); t.timedOut = true; killTree(p); }, timeoutMin * 60000) : null;
     let done = false;
@@ -814,7 +855,7 @@ function runProc(job, t, run, cwd, input, timeoutMin) {
 
 async function runTask(job, t) {
   const c = job.config;
-  Object.assign(t, { status: 'running', startedAt: Date.now(), endedAt: null, exitCode: null, verifyCode: null, log: [], stopped: false, timedOut: false });
+  Object.assign(t, { status: 'running', startedAt: Date.now(), endedAt: null, exitCode: null, verifyCode: null, log: [], stopped: false, timedOut: false, usage: null, msgUsage: null, activity: null });
   const logDir = path.join(RUNS, job.id); await fs.mkdir(logDir, { recursive: true });
   t.ws = fss.createWriteStream(path.join(logDir, `${t.id}.log`), { flags: 'a' });
   emitTask(job, t);
@@ -1438,7 +1479,7 @@ async function route(req, res, url) {
     const ids = new Set(b.taskIds || job.tasks.filter(t => t.status !== 'done').map(t => t.id));
     // 학습: 파일 태스크를 다시 돌리면 종합도 다시 돌린다
     if (job.round && job.tasks.some(t => ids.has(t.id) && t.role === 'file')) for (const t of job.tasks) if (t.role === 'merge') ids.add(t.id);
-    for (const t of job.tasks) if (ids.has(t.id)) { t.status = 'queued'; t.log = []; emitTask(job, t); }
+    for (const t of job.tasks) if (ids.has(t.id)) { Object.assign(t, { status: 'queued', log: [], usage: null, activity: null }); emitTask(job, t); }
     runJob(job);
     return { ok: true, count: ids.size };
   }

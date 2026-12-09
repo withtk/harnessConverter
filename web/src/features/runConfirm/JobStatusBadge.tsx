@@ -42,9 +42,14 @@ export function JobStatusBadge() {
           <Text size="xs">진행 {c.finished}/{c.total} · 경과 {formatClock(elapsed)} · {leftText}</Text>
           {c.failed > 0 && <Text size="xs" c="red.3">실패 {c.failed}개</Text>}
           {current.length > 0 && (
-            <Text size="xs" style={{ overflowWrap: 'anywhere' }}>
-              지금: {current.map(t => (t.role === 'merge' ? '종합' : t.file)).join(', ')}
-            </Text>
+            <Stack gap={2}>
+              <Text size="xs">지금:</Text>
+              {current.map(t => (
+                <Text key={t.id} size="xs" pl="sm" style={{ overflowWrap: 'anywhere' }}>
+                  {t.role === 'merge' ? '종합' : t.file}{t.activity ? ` — ${t.activity}` : ''}
+                </Text>
+              ))}
+            </Stack>
           )}
           {job.config.tobe && kind !== 'analyze' && <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>TO-BE: {job.config.tobe}</Text>}
           <Text size="xs" c="dimmed">누르면 실행 로그를 엽니다</Text>
@@ -73,5 +78,22 @@ export function JobStatusBadge() {
         </span>
       </Badge>
     </Tooltip>
+  );
+}
+
+/** 헤더: 실행 중인 태스크가 지금 하는 일 (Read …, 생각 중). 여럿이면 로그 창에서 보고 있는 것 */
+export function JobActivity() {
+  const job = useJobStore(s => s.job);
+  const curTask = useJobStore(s => s.curTask);
+  const running = useJobRunning();
+  if (!running || !job) return null;
+  const list = job.tasks.filter(t => t.status === 'running');
+  const t = list.find(x => x.id === curTask) ?? list[0];
+  if (!t) return null;
+  const who = t.role === 'merge' ? '종합' : t.file.split('/').pop();
+  return (
+    <Text size="xs" c="dimmed" ff="monospace" truncate="end" maw={320} visibleFrom="lg" title={`${t.file}${t.activity ? ` — ${t.activity}` : ''}`}>
+      {who}{t.activity ? ` · ${t.activity}` : ' · 준비 중'}
+    </Text>
   );
 }

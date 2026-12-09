@@ -2,6 +2,9 @@ export const formatKB = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
 export const formatCount = (n: number) => n.toLocaleString();
 
+/** 토큰 수를 짧게: 950 · 12.3k · 1.24M */
+export const formatTokens = (n: number) => (n < 1000 ? String(n) : n < 1e6 ? `${(n / 1000).toFixed(n < 1e4 ? 1 : 0)}k` : `${(n / 1e6).toFixed(2)}M`);
+
 export const truncate = (s: unknown, n: number) => {
   const str = String(s ?? '');
   return str.length > n ? str.slice(0, n) + '…' : str;

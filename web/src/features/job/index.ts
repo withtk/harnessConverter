@@ -1,3 +1,4 @@
 export { RunPanel } from './RunPanel';
 export { useJobStore, useJobRunning } from './jobStore';
-export { isJobRunning, jobCounts } from './jobSelectors';
+export { isJobRunning, jobCounts, jobUsage, usageTotal } from './jobSelectors';
+export { UsageBadge } from './UsageBadge';
