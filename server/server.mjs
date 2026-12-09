@@ -459,26 +459,35 @@ async function resolveRuleSources(sources) {
   return { text: parts.join('\n\n'), summary, chars: total, skipped };
 }
 
-/* ---------- JSP 분석 (노트: TO-BE/.harness/screens/<JSP>/, 라운드: TO-BE/.harness/learn/rounds/) ---------- */
+/* ---------- JSP 분석 (노트: AS-IS/.harness/screens/<JSP>/, 라운드: AS-IS/.harness/rounds/) ---------- */
+// AS-IS는 읽기 전용이지만 분석 결과 폴더 .harness/ 만 예외: AS-IS를 다시 고르면 지난 분석이 그대로 보인다 (TO-BE와 무관)
 // 라운드 하나 = 작업 하나 = 파일별 학습 태스크 n개 + 종합 태스크 1개. 결과는 모두 md, 메타는 rounds/rN/round.json
 // 프로필(승인된 것)은 지금처럼 콘솔 .profiles/<AS-IS별>/asis-profile.md, 이전 프로필은 그 옆 profile-history/rN.md
 const LEARN_MAX_FILES = 10;
 const LEARN_TOOLS = 'Read,Glob,Grep,Write';
+/** 분석 결과 폴더: AS-IS/.harness/ (screens/<JSP>/note-rN.md, rounds/rN/) */
+const analysisPaths = asis => {
+  const root = path.join(path.resolve(asis), '.harness');
+  return { root, screens: path.join(root, 'screens'), rounds: path.join(root, 'rounds') };
+};
+/** TO-BE/.harness/: 코드 작성 기록(migrated.json)·BE 인계 문서(screens/<JSP>/handoff.md). rounds 등은 예전 분석 위치 — moveAnalysisToAsis 가 AS-IS로 옮긴다 */
 const learnPaths = tobe => {
   const harness = path.join(tobe, '.harness'), root = path.join(harness, 'learn');
   return { harness, root, rounds: path.join(root, 'rounds'), migrated: path.join(harness, 'migrated.json'), screens: path.join(harness, 'screens'),
-    // 예전 위치 — migrateOldLayout 이 screens/ 로 옮긴다
+    // 더 예전 위치 — migrateOldLayout 이 screens/ 로 옮긴다
     oldNotes: path.join(root, 'notes'), oldHandoff: path.join(harness, 'handoff') };
 };
 const posix = p => p.split(path.sep).join('/');
 
-/* ---------- JSP 하나 = 폴더 하나 (TO-BE/.harness/screens/<JSP 경로>/) ----------
-   note-rN.md   라운드 N에서 쓴 분석 노트. 가장 최근에 통과한 것이 코드 작성 때 {{note}} 로 들어간다
-   handoff.md   BE 인계 문서 (BE가 쓰고 FE가 읽는다)
+/* ---------- JSP 하나 = 폴더 하나 (<AS-IS 또는 TO-BE>/.harness/screens/<JSP 경로>/) ----------
+   AS-IS 쪽 note-rN.md   라운드 N에서 쓴 분석 노트. 가장 최근에 통과한 것이 코드 작성 때 {{note}} 로 들어간다
+   TO-BE 쪽 handoff.md   BE 인계 문서 (BE가 쓰고 FE가 읽는다)
    같은 내용을 두 군데 두지 않는다: 라운드 폴더에는 노트 사본을 두지 않고 round.json 에 어떤 JSP를 했는지만 남긴다 */
 const screenRel = file => posix(path.normalize(String(file))).replace(/^\/+/, '');
 const screenDir = (tobe, file) => inside(learnPaths(tobe).screens, screenRel(file));
-const notePathOf = (tobe, file, roundId) => path.join(screenDir(tobe, file), `note-${roundId}.md`);
+const notePathOf = (asis, file, roundId) => path.join(inside(analysisPaths(asis).screens, screenRel(file)), `note-${roundId}.md`);
+/** 예전 위치(TO-BE)의 노트 — 옮길 때만 */
+const legacyNotePath = (tobe, file, roundId) => path.join(screenDir(tobe, file), `note-${roundId}.md`);
 const screenDocRel = (file, name) => `.harness/screens/${screenRel(file)}/${name}`;
 /** 파일 → 가장 최근에 통과한 노트의 라운드 id (라운드 목록은 최신이 앞) */
 const latestNoteRounds = rounds => {
@@ -522,7 +531,7 @@ async function migrateOldLayout(tobe) {
     for (const id of await fs.readdir(L.rounds).catch(() => [])) {
       if (!/^r\d+$/.test(id)) continue;
       const dir = path.join(L.rounds, id, 'notes');
-      for (const f of await mdFiles(dir)) if (await move(f, notePathOf(tobe, posix(path.relative(dir, f)).replace(/\.md$/, ''), id))) moved++;
+      for (const f of await mdFiles(dir)) if (await move(f, legacyNotePath(tobe, posix(path.relative(dir, f)).replace(/\.md$/, ''), id))) moved++;
       await removeEmptyDirs(dir);
     }
     // 최신본(learn/notes/): 사람이 고쳤을 수 있으니 그 라운드 노트와 다르면 최신본 내용을 남긴다
@@ -533,7 +542,7 @@ async function migrateOldLayout(tobe) {
       const file = posix(path.relative(L.oldNotes, f)).replace(/\.md$/, '');
       const id = latest[file];
       if (!id) continue; // 어느 라운드 것인지 모르면 그대로 둔다
-      const to = notePathOf(tobe, file, id);
+      const to = legacyNotePath(tobe, file, id);
       const text = await fs.readFile(f, 'utf8');
       if ((await fs.readFile(to, 'utf8').catch(() => null)) !== text) { await fs.mkdir(path.dirname(to), { recursive: true }); await fs.writeFile(to, text); }
       await fs.rm(f, { force: true });
@@ -548,44 +557,94 @@ async function migrateOldLayout(tobe) {
     console.error('저장 구조 정리 실패:', e.message);
   }
 }
-const roundDir = (tobe, id) => {
+const roundDir = (asis, id) => {
   if (!/^r\d+$/.test(id)) throw new Error('라운드 번호가 잘못되었습니다');
-  return path.join(learnPaths(tobe).rounds, id);
+  return path.join(analysisPaths(asis).rounds, id);
 };
-const roundFiles = (tobe, id) => {
-  const dir = roundDir(tobe, id);
+const roundFiles = (asis, id) => {
+  const dir = roundDir(asis, id);
   return { dir, meta: path.join(dir, 'round.json'), summary: path.join(dir, 'summary.md'), proposed: path.join(dir, 'profile.proposed.md'), base: path.join(dir, 'profile.base.md') };
 };
 const sha = s => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 12);
 const exists = p => fs.stat(p).then(() => true, () => false);
 
-async function readRound(tobe, id) {
-  const r = JSON.parse(await fs.readFile(roundFiles(tobe, id).meta, 'utf8').catch(() => 'null'));
+async function readRound(asis, id) {
+  const r = JSON.parse(await fs.readFile(roundFiles(asis, id).meta, 'utf8').catch(() => 'null'));
   if (!r) throw new Error(`라운드가 없습니다: ${id}`);
   // 서버가 실행 중에 꺼졌으면 '실행 중'으로 남는다 → 노트가 있으면 종합 실패(종합만 다시 실행 가능), 없으면 실패
   if (r.status === 'running' && jobs.get(r.jobId)?.status !== 'running' && jobs.get(r.jobId)?.status !== 'queued') {
     r.status = r.notes?.some(n => n.ok) ? 'merge-failed' : 'failed'; r.interrupted = true;
-    await writeRound(tobe, r);
+    await writeRound(asis, r);
   }
   return r;
 }
 // 같은 라운드에 태스크 여러 개가 동시에 쓰므로 파일 쓰기는 한 줄로 세운다
 let roundWrites = Promise.resolve();
-function writeRound(tobe, r) {
+function writeRound(asis, r) {
   r.updatedAt = Date.now();
   const text = JSON.stringify(r, null, 2);
-  const f = roundFiles(tobe, r.id);
+  const f = roundFiles(asis, r.id);
   roundWrites = roundWrites.then(() => fs.mkdir(f.dir, { recursive: true })).then(() => fs.writeFile(f.meta, text)).catch(() => {});
   return roundWrites;
 }
-async function listRounds(tobe) {
-  await migrateOldLayout(tobe);
-  const ents = await fs.readdir(learnPaths(tobe).rounds).catch(() => []);
+async function listRounds(asis) {
+  if (!asis) return [];
+  const ents = await fs.readdir(analysisPaths(asis).rounds).catch(() => []);
   const out = [];
-  for (const id of ents) if (/^r\d+$/.test(id)) out.push(await readRound(tobe, id).catch(() => null));
+  for (const id of ents) if (/^r\d+$/.test(id)) out.push(await readRound(asis, id).catch(() => null));
   return out.filter(Boolean).sort((a, b) => b.n - a.n);
 }
-const nextRoundNo = async tobe => (await listRounds(tobe)).reduce((m, r) => Math.max(m, r.n), 0) + 1;
+const nextRoundNo = async asis => (await listRounds(asis)).reduce((m, r) => Math.max(m, r.n), 0) + 1;
+
+/** 옮기기: 같은 드라이브면 rename, 다른 드라이브(EXDEV)면 복사 후 지운다 */
+async function moveAcross(from, to) {
+  await fs.mkdir(path.dirname(to), { recursive: true });
+  try { await fs.rename(from, to); }
+  catch (e) {
+    if (e.code !== 'EXDEV') throw e;
+    await fs.cp(from, to, { recursive: true, errorOnExist: true, force: false });
+    await fs.rm(from, { recursive: true, force: true });
+  }
+}
+/**
+ * 예전에 TO-BE/.harness/ 에 둔 분석 결과(라운드·노트)를 AS-IS/.harness/ 로 한 번 옮긴다.
+ * 이 AS-IS로 분석한 라운드만 옮기고, 같은 번호가 이미 AS-IS에 있으면 그 라운드는 그대로 둔다. BE 인계 문서는 TO-BE에 남는다
+ */
+const movedStores = new Map(); // 같은 쌍을 동시에 부르면 같은 이동을 기다린다
+function moveAnalysisToAsis(asis, tobe) {
+  if (!asis || !tobe) return Promise.resolve();
+  const a = path.resolve(asis), t = path.resolve(tobe), key = `${a}\n${t}`;
+  if (a === t) return Promise.resolve();
+  if (!movedStores.has(key)) movedStores.set(key, moveAnalysis(a, t));
+  return movedStores.get(key);
+}
+async function moveAnalysis(a, t) {
+  await migrateOldLayout(t);
+  const L = learnPaths(t);
+  let rounds = 0, notes = 0;
+  const kept = [];
+  try {
+    for (const id of await fs.readdir(L.rounds).catch(() => [])) {
+      if (!/^r\d+$/.test(id)) continue;
+      const from = path.join(L.rounds, id);
+      const meta = JSON.parse(await fs.readFile(path.join(from, 'round.json'), 'utf8').catch(() => 'null'));
+      if (!meta || (meta.asis && path.resolve(meta.asis) !== a)) continue; // 다른 AS-IS로 분석한 기록은 그대로
+      if (await exists(roundDir(a, id))) { kept.push(id); continue; }
+      await moveAcross(from, roundDir(a, id));
+      rounds++;
+      for (const n of meta.notes || []) {
+        const src = legacyNotePath(t, n.file, id), dst = notePathOf(a, n.file, id);
+        if (await exists(src) && !(await exists(dst))) { await moveAcross(src, dst); notes++; }
+      }
+    }
+    await removeEmptyDirs(L.root);
+    await removeEmptyDirs(L.screens);
+    if (rounds) console.log(`분석 결과 이동: 라운드 ${rounds}개·노트 ${notes}개를 ${analysisPaths(a).root} 로 옮겼습니다 (${t})`);
+    if (kept.length) console.log(`분석 결과 이동: AS-IS에 같은 번호가 있어 남겨 둔 라운드 ${kept.join(', ')} (${L.rounds})`);
+  } catch (e) {
+    console.error('분석 결과 이동 실패:', e.message);
+  }
+}
 
 /** "## 5. 다음 라운드 추천" 섹션의 백틱 경로 중 AS-IS에 있는 것 */
 async function recommendFrom(summary, asis) {
@@ -593,7 +652,7 @@ async function recommendFrom(summary, asis) {
   return m ? (await citedPaths(m[1], asis)).found.map(p => p.replace(/^\/+/, '')) : [];
 }
 
-/** TO-BE에서 .harness/ 밖 파일 상태 (walk 는 점으로 시작하는 폴더를 건너뛴다) — 학습 태스크가 코드를 건드렸는지 보려고 */
+/** 폴더의 .harness/ 밖 파일 상태 (walk 는 점으로 시작하는 폴더를 건너뛴다) — 분석 태스크가 AS-IS를, 코드 작성이 TO-BE를 어떻게 바꿨는지 보려고 */
 async function tobeSnapshot(tobe) {
   const w = await walk(tobe, { limit: 20000 });
   return new Map(w.files.map(f => [f.rel, `${f.mtime}:${f.size}`]));
@@ -672,12 +731,12 @@ const codeStatus = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k,
   ...(v.be && { be: v.be.at }), ...(v.confirmed && { confirmed: v.confirmed }), ...(v.fe && { fe: v.fe.at }), ...(v.legacy && { legacy: v.legacy.at }),
 }]));
 
-/** 파일별 학습 상태 + 승인 대기 — 대상 파일 배지·사이드바 학습 현황 */
+/** 파일별 분석 상태(AS-IS/.harness) + 코드 작성 단계(TO-BE/.harness, TO-BE가 없으면 빈 값) */
 async function learnStatus(tobe, asis) {
-  const rounds = await listRounds(tobe);
+  const rounds = await listRounds(asis);
   const files = {};
   for (const r of [...rounds].reverse()) for (const n of r.notes || []) if (n.ok) files[posix(n.file)] = { round: r.id, n: r.n };
-  const code = codeStatus(await readCodeLog(tobe));
+  const code = tobe ? codeStatus(await readCodeLog(tobe)) : {};
   return {
     rounds: rounds.length,
     pending: rounds.filter(r => r.status === 'pending').map(r => r.id),
@@ -699,14 +758,14 @@ const firstTick = text => {
   return '';
 };
 const section = (text, no) => String(text || '').match(new RegExp(`^##\\s*${no}\\.[^\\n]*\\n([\\s\\S]*?)(?=^##\\s*\\d+\\.|(?![\\s\\S]))`, 'm'))?.[1] ?? '';
-async function screenHints(tobe, files) {
-  const noteRounds = latestNoteRounds(await listRounds(tobe));
+async function screenHints(asis, tobe, files) {
+  const noteRounds = latestNoteRounds(await listRounds(asis));
   const out = {};
   for (const f of files.slice(0, 2000).map(x => posix(String(x)))) {
-    const handoff = await fs.readFile(handoffPath(tobe, f), 'utf8').catch(() => '');
+    const handoff = tobe ? await fs.readFile(handoffPath(tobe, f), 'utf8').catch(() => '') : '';
     let hint = firstTick(section(handoff, 4)), from = 'handoff';
     if (!hint && noteRounds[f]) {
-      const note = await fs.readFile(notePathOf(tobe, f, noteRounds[f]), 'utf8').catch(() => '');
+      const note = await fs.readFile(notePathOf(asis, f, noteRounds[f]), 'utf8').catch(() => '');
       hint = firstTick(section(note, 6).split(/\r?\n/).filter(l => l.includes('퍼블리싱')).join('\n')); from = 'note';
     }
     if (hint) out[f] = { path: hint, from };
@@ -714,19 +773,19 @@ async function screenHints(tobe, files) {
   return out;
 }
 
-async function roundDetail(tobe, asis, id) {
-  const r = await readRound(tobe, id);
-  const F = roundFiles(tobe, id);
-  const P = profilePaths(asis || r.asis);
+async function roundDetail(asis, id) {
+  const r = await readRound(asis, id);
+  const F = roundFiles(asis, id);
+  const P = profilePaths(asis);
   const read = p => fs.readFile(p, 'utf8').catch(() => null);
   const [summary, proposed, current, base] = await Promise.all([read(F.summary), read(F.proposed), read(P.profile), read(F.base)]);
-  const a = path.resolve(asis || r.asis);
-  const rel = p => posix(path.relative(tobe, p));
+  const a = path.resolve(asis);
+  const rel = p => posix(path.relative(analysisPaths(a).root, p));
   return {
     round: r,
     docs: {
       summary: summary != null ? rel(F.summary) : null, proposed: proposed != null ? rel(F.proposed) : null, base: base != null ? rel(F.base) : null,
-      notes: (r.notes || []).map(n => ({ ...n, rel: rel(notePathOf(tobe, n.file, id)) })),
+      notes: (r.notes || []).map(n => ({ ...n, rel: rel(notePathOf(a, n.file, id)) })),
     },
     proposedText: proposed, currentProfile: current, baseText: base, profileRel: P.rel,
     validation: {
@@ -739,14 +798,14 @@ async function roundDetail(tobe, asis, id) {
 }
 
 /** 승인: 현재 프로필 → profile-history/r<이전>.md, 개정안 → asis-profile.md */
-async function approveRound(tobe, asis, id, text) {
-  const r = await readRound(tobe, id);
+async function approveRound(asis, id, text) {
+  const r = await readRound(asis, id);
   if (r.status !== 'pending') throw new Error(`승인 대기 라운드만 승인할 수 있습니다 (지금: ${r.status})`);
-  const F = roundFiles(tobe, id);
+  const F = roundFiles(asis, id);
   // 고쳐서 승인: 고친 본문을 먼저 검증하고, 통과했을 때만 개정안 파일에 쓴다 (실패해도 원래 개정안은 그대로)
   const proposed = text != null ? String(text) : await fs.readFile(F.proposed, 'utf8').catch(() => null);
   if (proposed == null) throw new Error('개정안 파일이 없습니다');
-  const a = path.resolve(asis || r.asis);
+  const a = path.resolve(asis);
   const v = await validateProfile(proposed, a);
   if (!v.ok) throw new Error(`개정안 검증 실패 — ${v.errors.join(' / ')}`);
   if (text != null) await fs.writeFile(F.proposed, proposed);
@@ -764,9 +823,9 @@ async function approveRound(tobe, asis, id, text) {
   }
   await fs.writeFile(P.profile, proposed);
   await fs.writeFile(P.meta, JSON.stringify({ ...meta, asis: a, round: r.n, approvedAt: Date.now(), source: `학습 ${r.id} 승인`, validation: v }, null, 2));
-  const descApplied = await applyArchiveDesc(tobe, a, r).catch(() => 0);
+  const descApplied = await applyArchiveDesc(a, r).catch(() => 0);
   Object.assign(r, { status: 'approved', approvedAt: Date.now(), edited: text != null, historyPath: historyPath && posix(path.relative(P.dir, historyPath)), ...(descApplied && { archiveDescApplied: descApplied }) });
-  await writeRound(tobe, r);
+  await writeRound(a, r);
   return r;
 }
 
@@ -791,8 +850,8 @@ function logLine(job, t, s, l) {
   t.ws?.write(`[${s}] ${l}\n`);
   emit(job, { type: 'log', tid: t.id, s, l });
 }
-/** 하네스 실행 위치: 분석은 콘솔의 프로필 폴더, 이관은 설정(TO-BE 또는 AS-IS) */
-const runCwd = c => c.kind === 'analyze' ? profilePaths(c.asis).dir : c.kind === 'learn' ? c.tobe : c.cwd === 'asis' ? c.asis : c.tobe;
+/** 하네스 실행 위치: 전체 구조 분석은 콘솔의 프로필 폴더, JSP 분석은 AS-IS/.harness/(노트를 쓰는 곳), 코드 작성은 설정(TO-BE 또는 AS-IS) */
+const runCwd = c => c.kind === 'analyze' ? profilePaths(c.asis).dir : c.kind === 'learn' ? analysisPaths(c.asis).root : c.cwd === 'asis' ? c.asis : c.tobe;
 
 /** run: platform.mjs 의 resolveCommand / shellCommand 결과 */
 function runProc(job, t, run, cwd, input, timeoutMin) {
@@ -893,7 +952,7 @@ async function runTask(job, t) {
     if (learn) {
       const r = restrictTools(argv); argv = r.argv;
       logLine(job, t, 'sys', r.changed ? `분석 태스크: 허용 도구를 ${LEARN_TOOLS} 로 제한` : `분석 태스크: 명령에 --allowedTools 가 없어 도구 제한을 못 했습니다 — 실행 후 .harness/ 밖 변경을 검사합니다`);
-      snap = await tobeSnapshot(c.tobe);
+      snap = await tobeSnapshot(c.asis);
     }
     if (migrate) snap = await tobeSnapshot(c.tobe);
     // 분석은 콘솔의 프로필 폴더에서 실행: 하네스가 자기 작업 폴더 안에 프로필을 쓰고, AS-IS는 명령의 --add-dir 등으로 읽는다
@@ -972,11 +1031,11 @@ async function prepareArchive(job, t, vars, learnOut) {
     const files = (job.round?.notes || []).filter(n => n.ok).map(n => n.file);
     const candidates = descCandidates(a, files, desc);
     if (!candidates.length) { logLine(job, t, 'sys', '아카이브 설명: 이번 라운드 항목은 이미 설명이 있거나 공통 항목이 없음'); return null; }
-    const descPath = path.join(roundFiles(c.tobe, job.round.id).dir, 'archive-desc.json');
+    const descPath = path.join(roundFiles(c.asis, job.round.id).dir, 'archive-desc.json');
     await fs.rm(descPath, { force: true });
     vars.archiveDescPath = descPath;
     if (learnOut) learnOut.descPath = descPath;
-    logLine(job, t, 'sys', `아카이브 설명 요청: 공통 항목 ${candidates.length}개 → .harness/learn/rounds/${job.round.id}/archive-desc.json (승인할 때 반영)`);
+    logLine(job, t, 'sys', `아카이브 설명 요청: 공통 항목 ${candidates.length}개 → AS-IS/.harness/rounds/${job.round.id}/archive-desc.json (승인할 때 반영)`);
     return { descPath, candidates };
   }
   const md = archiveMarkdown(a, t.file, { desc, tobe });
@@ -1019,8 +1078,8 @@ async function checkArchiveDesc(job, t, file) {
 }
 
 /** 승인: 라운드의 설명 제안 → 콘솔 archive-desc.json (사람이 고친 설명은 덮지 않음) */
-async function applyArchiveDesc(tobe, asis, r) {
-  const r2 = await readJsonOut(path.join(roundFiles(tobe, r.id).dir, 'archive-desc.json'));
+async function applyArchiveDesc(asis, r) {
+  const r2 = await readJsonOut(path.join(roundFiles(asis, r.id).dir, 'archive-desc.json'));
   if (!r2.data || typeof r2.data !== 'object' || Array.isArray(r2.data)) return 0;
   const a = await loadArchive(asis);
   if (!a) return 0;
@@ -1047,12 +1106,12 @@ async function archiveView(asis, tobe) {
 /** 코드 작성: {{note}} {{reference}} {{screen}} */
 async function prepareMigrateTask(job, t, vars) {
   const c = job.config;
-  job.noteRounds ||= latestNoteRounds(await listRounds(c.tobe));
+  job.noteRounds ||= latestNoteRounds(await listRounds(c.asis));
   const noteRound = job.noteRounds[posix(t.file)];
-  vars.note = noteRound ? await fs.readFile(notePathOf(c.tobe, t.file, noteRound), 'utf8').catch(() => '') : '';
+  vars.note = noteRound ? await fs.readFile(notePathOf(c.asis, t.file, noteRound), 'utf8').catch(() => '') : '';
   vars.reference = String(c.reference || '').trim();
   vars.screen = screenLines(c.screenMap, t.file);
-  logLine(job, t, 'sys', vars.note ? `분석 노트 포함: ${screenDocRel(t.file, `note-${noteRound}.md`)} (${vars.note.length}자)` : '분석 노트: 없음 — 프로필만으로 이관합니다');
+  logLine(job, t, 'sys', vars.note ? `분석 노트 포함: AS-IS/${screenDocRel(t.file, `note-${noteRound}.md`)} (${vars.note.length}자)` : '분석 노트: 없음 — 프로필만으로 이관합니다');
   if (vars.reference) logLine(job, t, 'sys', `기준 구현: ${vars.reference.split(/\r?\n/).filter(Boolean).length}줄`);
   logLine(job, t, 'sys', vars.screen ? `화면 매핑: ${vars.screen.replace(/\n/g, ' / ')}` : '화면 매핑: 없음 — 규칙대로 퍼블리싱 화면을 찾습니다');
   const hp = handoffPath(c.tobe, t.file), shown = screenDocRel(t.file, 'handoff.md');
@@ -1097,11 +1156,11 @@ async function reportCodeChanges(job, t, snap) {
 
 /** 학습: 파일 태스크는 노트 경로, 종합 태스크는 성공한 노트 목록·개정안·요약 경로 */
 async function prepareLearnTask(job, t, vars) {
-  const c = job.config, r = job.round, F = roundFiles(c.tobe, r.id);
+  const c = job.config, r = job.round, F = roundFiles(c.asis, r.id);
   Object.assign(vars, { notePath: '', notes: '', proposedPath: '', summaryPath: '', profilePath: '' });
   logLine(job, t, 'sys', `JSP 분석 ${r.id} · ${t.role === 'merge' ? '종합' : 'JSP별 분석'}`);
   if (t.role === 'file') {
-    const notePath = notePathOf(c.tobe, t.file, r.id);
+    const notePath = notePathOf(c.asis, t.file, r.id);
     await fs.mkdir(path.dirname(notePath), { recursive: true });
     await fs.rm(notePath, { force: true }); // 재시도면 이전 결과를 지우고 이번에 쓴 것만 검사
     vars.notePath = notePath;
@@ -1109,11 +1168,11 @@ async function prepareLearnTask(job, t, vars) {
   }
   const ok = (r.notes || []).filter(n => n.ok);
   if (!ok.length) return { skip: '이번 라운드에 성공한 노트가 없어 종합을 건너뜁니다' };
-  vars.notes = ok.map(n => `- ${notePathOf(c.tobe, n.file, r.id)}  (대상: ${n.file})`).join('\n');
+  vars.notes = ok.map(n => `- ${notePathOf(c.asis, n.file, r.id)}  (대상: ${n.file})`).join('\n');
   vars.proposedPath = F.proposed; vars.summaryPath = F.summary;
   vars.profilePath = await exists(F.base) ? F.base : '(없음 — 처음부터 쓴다)';
   await fs.rm(F.proposed, { force: true }); await fs.rm(F.summary, { force: true });
-  logLine(job, t, 'sys', `종합 대상 노트 ${ok.length}개 · 기준 프로필: ${await exists(F.base) ? `.harness/learn/rounds/${r.id}/profile.base.md` : '없음'}`);
+  logLine(job, t, 'sys', `종합 대상 노트 ${ok.length}개 · 기준 프로필: ${await exists(F.base) ? `AS-IS/.harness/rounds/${r.id}/profile.base.md` : '없음'}`);
   return { proposed: F.proposed, summary: F.summary };
 }
 
@@ -1122,8 +1181,8 @@ async function checkLearnTask(job, t, out, snap) {
   const c = job.config;
   let bad = false;
   if (snap) {
-    const changed = snapshotDiff(snap, await tobeSnapshot(c.tobe));
-    if (changed.length) { bad = true; logLine(job, t, 'err', `✗ 분석 태스크가 TO-BE의 .harness/ 밖 파일을 바꿨습니다 (${changed.length}개): ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ' …' : ''}`); }
+    const changed = snapshotDiff(snap, await tobeSnapshot(c.asis));
+    if (changed.length) { bad = true; logLine(job, t, 'err', `✗ 분석 태스크가 AS-IS의 .harness/ 밖 파일을 바꿨습니다 (${changed.length}개): ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ' …' : ''}`); }
   }
   const check = async (file, label, validate) => {
     const text = await fs.readFile(file, 'utf8').catch(() => null);
@@ -1153,8 +1212,8 @@ async function recordNote(job, t, out) {
   const c = job.config, r = job.round;
   const n = r.notes.find(x => x.file === t.file) || (r.notes.push({ file: t.file }), r.notes.at(-1));
   Object.assign(n, { ok: t.status === 'done', status: t.status, validation: out?.validation ?? null, at: Date.now() });
-  if (n.ok) logLine(job, t, 'sys', `분석 노트 저장: ${screenDocRel(t.file, `note-${r.id}.md`)} (코드 작성 때 {{note}}로 들어갑니다)`);
-  await writeRound(c.tobe, r);
+  if (n.ok) logLine(job, t, 'sys', `분석 노트 저장: AS-IS/${screenDocRel(t.file, `note-${r.id}.md`)} (코드 작성 때 {{note}}로 들어갑니다)`);
+  await writeRound(c.asis, r);
 }
 
 /** 분석 결과 프로필을 코드로 검사: 형식·분량·근거 경로. 통과 못 하면 '검증 실패' */
@@ -1174,7 +1233,7 @@ async function checkProfile(job, t) {
 async function runJob(job) {
   if (job.status === 'running') return;
   job.status = 'running'; job.stopping = false; emitJob(job);
-  if (job.round) { job.round.status = 'running'; job.round.jobId = job.id; await writeRound(job.config.tobe, job.round); }
+  if (job.round) { job.round.status = 'running'; job.round.jobId = job.id; await writeRound(job.config.asis, job.round); }
   // 학습: 파일별 태스크를 먼저 모두 돌리고, 종합 태스크는 마지막에 하나만
   const queue = job.tasks.filter(t => t.status === 'queued' && t.role !== 'merge');
   let i = 0;
@@ -1193,7 +1252,7 @@ async function finishRound(job) {
   const r = job.round, merge = job.tasks.find(t => t.role === 'merge');
   r.status = merge?.status === 'done' ? 'pending' : r.notes.some(n => n.ok) ? 'merge-failed' : 'failed';
   r.endedAt = Date.now();
-  await writeRound(job.config.tobe, r);
+  await writeRound(job.config.asis, r);
 }
 
 async function createJob(body) {
@@ -1215,14 +1274,14 @@ async function createJob(body) {
   if (learn) Object.assign(c, { cwd: 'tobe', verify: '', prompt: String(body.filePrompt || ''), mergePrompt: String(body.mergePrompt || ''), mergeOnly: !!body.roundId });
   if (learn ? (!c.mergeOnly && !c.prompt.trim()) || !c.mergePrompt.trim() : !c.prompt.trim()) throw new Error(analyze ? '분석 프롬프트가 비어 있습니다' : learn ? 'JSP 분석 프롬프트(파일별·종합)가 비어 있습니다' : '프롬프트 템플릿이 비어 있습니다');
   if (!body.asis || !(await fs.stat(c.asis).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
-  if (!analyze && !c.tobe) throw new Error('TO-BE 경로를 입력하세요');
+  if (!analyze && !learn && !c.tobe) throw new Error('TO-BE 경로를 입력하세요');
   if (c.tobe === c.asis) throw new Error('TO-BE는 AS-IS와 달라야 합니다');
   c.scanDirs = await resolveScanDirs(c.asis, body.scanDirs);
   tokenize(c.command);
   let files = analyze ? ['(AS-IS 분석)'] : (body.files || []).map(String);
   let round = null;
   if (learn && c.mergeOnly) {
-    round = await readRound(c.tobe, String(body.roundId));
+    round = await readRound(c.asis, String(body.roundId));
     if (!['merge-failed', 'pending'].includes(round.status)) throw new Error(`종합만 다시 실행은 "종합 실패"·"승인 대기" 라운드만 됩니다 (지금: ${round.status})`);
     if (!round.notes.some(n => n.ok)) throw new Error('이 라운드에 성공한 노트가 없습니다');
     files = [];
@@ -1237,9 +1296,9 @@ async function createJob(body) {
     const notReady = files.filter(f => !log[posix(f)]?.confirmed);
     if (notReady.length) throw new Error(`FE는 "BE 확인"된 파일만 실행할 수 있습니다. 확인 안 된 파일 ${notReady.length}개: ${notReady.slice(0, 5).join(', ')}${notReady.length > 5 ? ' …' : ''}`);
   }
-  // 결과 파일 탭이 보는 폴더: 이관은 TO-BE, 분석은 콘솔의 프로필 폴더, 학습은 TO-BE/.harness/learn
-  c.outDir = analyze ? profilePaths(c.asis).dir : learn ? learnPaths(c.tobe).harness : c.tobe;
-  if (!analyze) await migrateOldLayout(c.tobe);
+  // 결과 파일 탭이 보는 폴더: 이관은 TO-BE, 전체 구조 분석은 콘솔의 프로필 폴더, JSP 분석은 AS-IS/.harness
+  c.outDir = analyze ? profilePaths(c.asis).dir : learn ? analysisPaths(c.asis).root : c.tobe;
+  if (!analyze) { await migrateOldLayout(c.tobe); await moveAnalysisToAsis(c.asis, c.tobe); }
   await fs.mkdir(c.outDir, { recursive: true });
   // 프로필도 env처럼 작업 생성 시점 내용으로 고정. 본문은 크니 jobMeta(config)에는 요약만
   let profileText = '';
@@ -1266,9 +1325,9 @@ async function createJob(body) {
   if (learn) {
     // 라운드 번호 부여 + 기준 프로필 사본(종합이 읽는 것, 나중에 "이후 프로필이 바뀌었는지" 비교용)
     if (!round) {
-      const n = await nextRoundNo(c.tobe);
+      const n = await nextRoundNo(c.asis);
       round = { id: `r${n}`, n, status: 'running', files, createdAt: Date.now(), asis: c.asis, tobe: c.tobe, notes: files.map(file => ({ file, ok: null })) };
-      const F = roundFiles(c.tobe, round.id);
+      const F = roundFiles(c.asis, round.id);
       await fs.mkdir(F.dir, { recursive: true });
       round.base = profileText ? { hash: sha(profileText), chars: profileText.length, rel: c.profile?.rel } : null;
       if (profileText) await fs.writeFile(F.base, profileText);
@@ -1277,7 +1336,7 @@ async function createJob(body) {
     (round.jobs ||= []).push(id);
     c.round = round.id;
     tasks.push({ id: `t${tasks.length + 1}`, file: `(종합 ${round.id})`, role: 'merge', status: 'queued', log: [] });
-    await writeRound(c.tobe, round);
+    await writeRound(c.asis, round);
   }
   // env는 작업 생성 시점으로 고정(실행 중 추가 환경변수를 바꿔도 이 작업엔 영향 없음). 비밀값이 있을 수 있어 jobMeta에는 넣지 않음
   const job = { id, createdAt: Date.now(), status: 'queued', config: c, env: buildEnv(), profileText, rulesText: rf.text, tasks, round, archive };
@@ -1288,24 +1347,25 @@ async function createJob(body) {
 }
 
 /* ---------- 문서 팝업 (GET/PUT /api/doc) ---------- */
-// root: tobe(TO-BE 아래, 주로 .harness/) | profile(콘솔 .profiles/<AS-IS별>/) | asis(AS-IS 파일, 읽기 전용) | file(규칙 파일 절대 경로, 읽기 전용)
+// root: tobe(TO-BE 아래, 주로 .harness/) | analysis(AS-IS/.harness/ — 분석 노트·라운드) | profile(콘솔 .profiles/<AS-IS별>/) | asis(AS-IS 파일, 읽기 전용) | file(규칙 파일 절대 경로, 읽기 전용)
 const DOC_MAX = 1e6;
 async function docTarget(q) {
-  const root = ['tobe', 'profile', 'asis'].includes(q.root) ? q.root : 'tobe';
+  const root = ['tobe', 'analysis', 'profile', 'asis'].includes(q.root) ? q.root : 'tobe';
   const rel = String(q.path || '');
   const tobe = q.tobe ? path.resolve(String(q.tobe)) : '', asis = q.asis ? path.resolve(String(q.asis)) : '';
   let editable = false;
-  const base = root === 'tobe' ? tobe : root === 'asis' ? asis : asis ? profilePaths(asis).dir : '';
+  const base = root === 'tobe' ? tobe : root === 'asis' ? asis : !asis ? '' : root === 'analysis' ? analysisPaths(asis).root : profilePaths(asis).dir;
   if (!base) throw new Error(root === 'tobe' ? 'TO-BE 경로를 입력하세요' : 'AS-IS 경로를 입력하세요');
   const abs = inside(base, rel);
   const r = posix(path.relative(base, abs));
   const md = /\.md$/i.test(abs);
   if (root === 'profile') editable = md && r === 'asis-profile.md';
-  if (root === 'tobe' && md && r.startsWith('.harness/')) {
-    // 편집 가능: 분석 노트·BE 인계 문서 등. 읽기 전용: 라운드 폴더 문서(분석 요약·기준 프로필 사본). 개정안은 승인 대기일 때만
-    const m = r.match(/^\.harness\/learn\/rounds\/(r\d+)\/(.+)$/);
+  if (root === 'tobe') editable = md && r.startsWith('.harness/'); // BE 인계 문서 등
+  if (root === 'analysis' && md) {
+    // 편집 가능: 분석 노트. 읽기 전용: 라운드 폴더 문서(분석 요약·기준 프로필 사본). 개정안은 승인 대기일 때만
+    const m = r.match(/^rounds\/(r\d+)\/(.+)$/);
     if (!m) editable = true;
-    else if (m[2] === 'profile.proposed.md') editable = (await readRound(tobe, m[1]).catch(() => null))?.status === 'pending';
+    else if (m[2] === 'profile.proposed.md') editable = (await readRound(asis, m[1]).catch(() => null))?.status === 'pending';
   }
   return { root, base, abs, rel: r, editable, asis, tobe };
 }
@@ -1520,25 +1580,27 @@ async function route(req, res, url) {
 
   // JSP 분석
   if (req.method === 'POST' && url.pathname === '/api/learn') return createJob({ ...(await readBody(req)), kind: 'learn', roundId: undefined });
-  const tobeQ = () => { const t = url.searchParams.get('tobe'); if (!t) throw new Error('TO-BE 경로를 입력하세요'); return path.resolve(t); };
-  if (req.method === 'GET' && url.pathname === '/api/learn/rounds') return listRounds(tobeQ());
-  if (req.method === 'GET' && url.pathname === '/api/learn/status') return learnStatus(tobeQ(), url.searchParams.get('asis') || '');
+  // 분석 결과는 AS-IS/.harness/ 에 있다. TO-BE는 코드 작성 기록용(없어도 됨) — 예전에 TO-BE에 둔 분석은 이때 AS-IS로 옮긴다
+  const asisOf = v => { if (!v) throw new Error('AS-IS 경로를 입력하세요'); return path.resolve(String(v)); };
+  const asisQ = async () => { const a = asisOf(url.searchParams.get('asis')), t = url.searchParams.get('tobe'); await moveAnalysisToAsis(a, t ? path.resolve(t) : ''); return a; };
+  const tobeOpt = v => (v ? path.resolve(String(v)) : '');
+  if (req.method === 'GET' && url.pathname === '/api/learn/rounds') return listRounds(await asisQ());
+  if (req.method === 'GET' && url.pathname === '/api/learn/status') return learnStatus(tobeOpt(url.searchParams.get('tobe')), await asisQ());
   if (req.method === 'POST' && url.pathname === '/api/screens/hints') {
     const b = await readBody(req);
-    if (!b.tobe) throw new Error('TO-BE 경로를 입력하세요');
-    return screenHints(path.resolve(String(b.tobe)), Array.isArray(b.files) ? b.files : []);
+    return screenHints(asisOf(b.asis), tobeOpt(b.tobe), Array.isArray(b.files) ? b.files : []);
   }
   const rm = url.pathname.match(/^\/api\/learn\/rounds\/(r\d+)(?:\/(approve|discard|merge))?$/);
-  if (rm && req.method === 'GET' && !rm[2]) return roundDetail(tobeQ(), url.searchParams.get('asis') || '', rm[1]);
+  if (rm && req.method === 'GET' && !rm[2]) return roundDetail(await asisQ(), rm[1]);
   if (rm && req.method === 'POST' && rm[2]) {
     const b = await readBody(req);
-    const tobe = path.resolve(String(b.tobe || '')); if (!b.tobe) throw new Error('TO-BE 경로를 입력하세요');
-    if (rm[2] === 'approve') return approveRound(tobe, String(b.asis || ''), rm[1], typeof b.text === 'string' ? b.text : null);
+    const asis = asisOf(b.asis);
+    if (rm[2] === 'approve') return approveRound(asis, rm[1], typeof b.text === 'string' ? b.text : null);
     if (rm[2] === 'discard') {
-      const r = await readRound(tobe, rm[1]);
+      const r = await readRound(asis, rm[1]);
       if (!['pending', 'merge-failed', 'failed'].includes(r.status)) throw new Error(`버릴 수 없는 상태입니다: ${r.status}`);
       Object.assign(r, { status: 'discarded', discardedAt: Date.now() });
-      await writeRound(tobe, r);
+      await writeRound(asis, r);
       return r;
     }
     return createJob({ ...b, kind: 'learn', roundId: rm[1], files: [] }); // 종합만 다시 실행

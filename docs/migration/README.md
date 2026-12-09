@@ -40,7 +40,7 @@
 | `{{note}}` | migrate-be, migrate-fe | 이번 작업 JSP의 가장 최근 분석 노트 내용(분석한 적 없으면 빈 값) | — |
 | `{{handoffPath}}` | migrate-be, migrate-fe | 이번 JSP의 BE 인계 문서 경로. BE가 쓰고 FE가 읽는다 | `TO-BE/.harness/screens/web/view/sal/salList.jsp/handoff.md` |
 | `{{handoff}}` | migrate-fe | BE 인계 문서 내용(사람이 확인·수정한 것) | — |
-| `{{notePath}}` | learn-file | 이번 JSP의 분석 노트를 쓸 경로 (JSP 하나 = 폴더 하나, 라운드마다 파일 하나) | `TO-BE/.harness/screens/web/view/sal/salList.jsp/note-r2.md` |
+| `{{notePath}}` | learn-file | 이번 JSP의 분석 노트를 쓸 경로 (JSP 하나 = 폴더 하나, 라운드마다 파일 하나) | `AS-IS/.harness/screens/web/view/sal/salList.jsp/note-r2.md` |
 | `{{notes}}` `{{proposedPath}}` `{{summaryPath}}` | learn-merge | 이번 라운드 노트 경로 목록, 프로필 개정안 경로, 분석 요약 경로 | `…/learn/rounds/r2/profile.proposed.md` |
 
 `{{reference}}` 에 넣을 역할 (있는 것만):

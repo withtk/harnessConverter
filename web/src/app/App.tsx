@@ -22,12 +22,12 @@ export function App() {
     // 서버 연결 확인 → 마지막 작업 이어 보기
     useJobStore.getState().init().catch(() => {});
   }, []);
-  // 연결되면: 프로젝트가 없으면 프로젝트 팝업, 있으면 바로 스캔 — 저장된 경로로 스캔이 안 되면 다시 프로젝트 팝업
+  // 연결되면: AS-IS가 없으면 프로젝트 팝업 (TO-BE는 코드 작성 때만 필요), 있으면 바로 스캔 — 저장된 경로로 스캔이 안 되면 다시 프로젝트 팝업
   useEffect(() => {
     if (!connected) return;
-    const { asis, tobe } = useConfigStore.getState().cfg;
+    const { asis } = useConfigStore.getState().cfg;
     const openProject = () => useUiStore.getState().openProject();
-    if (!asis.trim() || !tobe.trim()) openProject();
+    if (!asis.trim()) openProject();
     else if (!useScanStore.getState().result) void useScanStore.getState().scan().then(ok => ok || openProject());
   }, [connected]);
   // 연결되면 Claude Code 가 쓰는 LLM 을 읽고, 실행 위치가 바뀔 때마다 다시 읽는다

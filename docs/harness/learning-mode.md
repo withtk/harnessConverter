@@ -39,33 +39,34 @@ AS-IS 전체를 한 번에 배치로 돌리면, 프로필이 틀렸을 때 수�
 
 1. **파일별 분석 태스크** (선택한 JSP마다 1개, `prompts/learn-file.md`)
    - 코드 작성과 같은 하네스 명령으로 실행. 프로필은 지금처럼 `{{context}}` 에 자동 포함
-   - 결과: `{{notePath}}` 노트 1개(`.harness/screens/<JSP>/note-rN.md`). 하네스 검증: 섹션 `## 1.`~`## 8.`, AS-IS 실제 경로 2개 이상 (길이로는 실패시키지 않음)
+   - 결과: `{{notePath}}` 노트 1개(`AS-IS/.harness/screens/<JSP>/note-rN.md`). 하네스 검증: 섹션 `## 1.`~`## 8.`, AS-IS 실제 경로 2개 이상 (길이로는 실패시키지 않음)
 2. **종합 태스크** (마지막 1개, `prompts/learn-merge.md`)
    - 파일별 태스크가 하나라도 성공했을 때만 실행. `{{notes}}` 에 이번 라운드에서 성공한 노트 경로 목록
    - 결과: 프로필 개정안 + 분석 요약. 개정안은 기존 `validateProfile` 로 검증, 요약은 섹션 `## 1.`~`## 6.` 검사
 3. 라운드 상태: `실행 중` → `승인 대기` → `승인됨` / `버림`. 종합이 실패하면 `종합 실패`(노트는 남고, 종합만 다시 실행 가능)
 
-분석 태스크의 Claude Code 허용 도구는 `Read,Glob,Grep,Write` 만(Edit·Bash 없음). 쓰기는 결과 파일만 허용하고, 실행 후 TO-BE에서 `.harness/` 밖의 파일이 바뀌었으면 해당 태스크를 실패로 처리한다.
+분석 태스크의 Claude Code 허용 도구는 `Read,Glob,Grep,Write` 만(Edit·Bash 없음). 쓰기는 결과 파일만 허용하고, 실행 후 AS-IS에서 `.harness/` 밖의 파일이 바뀌었으면 해당 태스크를 실패로 처리한다.
 
 ## 4. 저장 구조 (모두 md) — JSP 하나 = 폴더 하나
 ```
-TO-BE/.harness/
+AS-IS/.harness/                  ← 분석 결과. AS-IS는 읽기 전용이지만 이 폴더만 예외
   screens/<AS-IS 상대 경로>/      ← 예: screens/web/view/sal/salList.jsp/
     note-r1.md note-r3.md …      ← 분석 노트 (라운드마다 하나. BE·FE 작성에는 가장 최근 것)
-    handoff.md                   ← BE 인계 문서 (BE가 쓰고 사람이 확인·수정, FE가 읽음)
-  migrated.json                  ← BE·확인·FE 기록
-  learn/rounds/r1/
+  rounds/r1/
     round.json                   ← 메타: 대상, 상태, 시각, 검증 결과, 프로필 기준 버전
     profile.base.md              ← 라운드 시작 때 프로필 사본
     profile.proposed.md          ← 프로필 개정안
     summary.md                   ← 분석 요약
+TO-BE/.harness/                  ← 코드 작성 결과 (분석만 할 때는 TO-BE가 없어도 됨)
+  screens/<AS-IS 상대 경로>/handoff.md  ← BE 인계 문서 (BE가 쓰고 사람이 확인·수정, FE가 읽음)
+  migrated.json                  ← BE·확인·FE 기록
 콘솔/.profiles/<AS-IS별>/
   asis-profile.md                ← 승인된 현재 프로필 (코드 작성에 들어가는 것)
   profile-history/r0.md r1.md …  ← 승인할 때마다 이전 프로필 보관
 ```
-- 한 JSP에 관한 문서는 그 폴더에만 있고 복사본이 없다. 같은 JSP를 다시 분석하면 그 폴더에 새 라운드 노트가 하나 더 생긴다.
-- AS-IS 폴더가 아니라 TO-BE 아래에 두는 까닭: AS-IS는 읽기만 하고, 하네스는 실행 위치(TO-BE) 안에만 쓴다. 다른 곳에 쓰려면 명령마다 `--add-dir` 쓰기 권한이 더 필요하다.
-- 처음 설계의 구조(`learn/notes/` 최신본 + `rounds/rN/notes/` 사본, `.harness/handoff/<JSP>.md`)는 TO-BE를 열 때 한 번 위 구조로 옮긴다.
+- 한 JSP의 분석 노트는 AS-IS 쪽 그 폴더에만 있고 복사본이 없다. 같은 JSP를 다시 분석하면 그 폴더에 새 라운드 노트가 하나 더 생긴다.
+- AS-IS 안에 두는 까닭: 분석은 AS-IS에 대한 결과다. TO-BE를 바꾸거나 비워도 같은 AS-IS를 다시 열면 지난 분석 목록이 그대로 보인다. 분석 태스크는 `AS-IS/.harness/`에서 실행해 하네스가 실행 위치 안에 노트를 쓴다.
+- 예전에 TO-BE/.harness/(`learn/rounds/`, `screens/*/note-*.md`)에 둔 분석은 처음 열 때 한 번 AS-IS로 옮긴다(같은 AS-IS로 분석한 라운드만, 번호가 겹치면 남김). 더 예전 구조(`learn/notes/`, `rounds/rN/notes/`, `.harness/handoff/<JSP>.md`)도 먼저 정리한다.
 - 하네스 서버 재시작 후에도 라운드 목록은 `rounds/*/round.json` 에서 다시 읽는다(작업 목록과 달리 사라지지 않음).
 
 ## 5. 분석 기록 (1단계 도구 줄 "분석 기록")

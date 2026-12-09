@@ -56,17 +56,17 @@ export const harnessApi = {
   buildArchive: (asis: string, tobe: string) => request<ArchiveView>('/api/archive/build', { asis, tobe }),
   saveArchiveDesc: (asis: string, key: string, desc: string) => request<Record<string, ArchiveDesc>>('/api/archive/desc', { asis, key, desc }, 'PUT'),
 
-  /** 학습 라운드: 파일별 학습 + 종합 → 승인 대기 */
+  /** 학습 라운드: 파일별 학습 + 종합 → 승인 대기. 결과는 AS-IS/.harness/ (TO-BE는 코드 작성 기록용, 없어도 됨) */
   learn: (input: LearnInput) => request<JobMeta>('/api/learn', input),
-  rounds: (tobe: string) => request<LearnRound[]>(`/api/learn/rounds?tobe=${q(tobe)}`),
+  rounds: (asis: string, tobe: string) => request<LearnRound[]>(`/api/learn/rounds?asis=${q(asis)}&tobe=${q(tobe)}`),
   round: (tobe: string, asis: string, id: string) => request<RoundDetail>(`/api/learn/rounds/${q(id)}?tobe=${q(tobe)}&asis=${q(asis)}`),
   learnStatus: (tobe: string, asis: string) => request<LearnStatus>(`/api/learn/status?tobe=${q(tobe)}&asis=${q(asis)}`),
   approveRound: (id: string, tobe: string, asis: string, text?: string) =>
     request<LearnRound>(`/api/learn/rounds/${q(id)}/approve`, { tobe, asis, ...(text != null && { text }) }),
-  discardRound: (id: string, tobe: string) => request<LearnRound>(`/api/learn/rounds/${q(id)}/discard`, { tobe }),
+  discardRound: (id: string, asis: string) => request<LearnRound>(`/api/learn/rounds/${q(id)}/discard`, { asis }),
   remerge: (id: string, input: MergeInput) => request<JobMeta>(`/api/learn/rounds/${q(id)}/merge`, input),
   /** 퍼블리싱 화면 후보 (BE 인계 문서 4번 → 분석 노트 6번) — 실행 팝업의 빈칸을 미리 채운다 */
-  screenHints: (tobe: string, files: string[]) => request<Record<string, ScreenHint>>('/api/screens/hints', { tobe, files }),
+  screenHints: (asis: string, tobe: string, files: string[]) => request<Record<string, ScreenHint>>('/api/screens/hints', { asis, tobe, files }),
 
   /** 사용법 질문: README·docs 를 근거로 claude -p 가 답한다. signal 로 중지(서버가 프로세스를 끝냄) */
   askHelp: (input: HelpAskInput, signal?: AbortSignal) => request<HelpAnswer>('/api/help/ask', input, 'POST', signal),

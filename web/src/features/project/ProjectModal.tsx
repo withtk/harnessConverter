@@ -70,9 +70,10 @@ export function ProjectModal() {
 
   const forget = (kind: RecentKind) => (p: string) => setRecent(forgetPath(kind, p));
 
-  const first = !cfg.asis.trim() || !cfg.tobe.trim();
+  const first = !cfg.asis.trim();
   const same = !!asis.trim() && asis.trim() === tobe.trim();
-  const ready = !!asis.trim() && !!tobe.trim() && !same;
+  // TO-BE는 BE·FE 작성 때만 필요 — 분석만 할 거면 비워도 된다
+  const ready = !!asis.trim() && !same;
 
   const submit = async () => {
     const prev = { asis: cfg.asis, tobe: cfg.tobe };
@@ -95,11 +96,11 @@ export function ProjectModal() {
       closeOnClickOutside={!first}
     >
       <Stack gap="sm">
-        {first && <Text size="sm" c="dimmed">분석할 레거시 소스와 결과를 쓸 폴더를 고르세요. 한 번 고르면 이 브라우저에 저장됩니다.</Text>}
-        <PathField label="AS-IS 소스 (읽기만 합니다)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
+        {first && <Text size="sm" c="dimmed">분석할 레거시 소스를 고르세요. 분석 결과는 AS-IS 안 .harness/ 폴더에 쌓여, 다음에 같은 AS-IS를 열면 그대로 보입니다. 한 번 고르면 이 브라우저에 저장됩니다.</Text>}
+        <PathField label="AS-IS 소스 (읽기만 합니다 — 분석 결과 폴더 .harness/ 만 예외)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
         <RecentPathChips paths={recent.asis} current={asis} onPick={setAsis} onForget={forget('asis')} />
         <TextField mono label="그중 분석할 폴더 (선택)" help="scanDirs" placeholder="apx3 — 비우면 AS-IS 전체" value={scanDirs} onChange={setScanDirs} />
-        <PathField label="TO-BE (분석 노트·코드를 쓰는 곳)" help="tobe" placeholder="/work/new-shop" value={tobe} onChange={setTobe} />
+        <PathField label="TO-BE (코드를 쓰는 곳 — BE·FE 작성 때 필요, 분석만 하면 비워도 됨)" help="tobe" placeholder="/work/new-shop" value={tobe} onChange={setTobe} />
         <RecentPathChips paths={recent.tobe} current={tobe} onPick={setTobe} onForget={forget('tobe')} />
         {same && <Alert color="red" p="xs">TO-BE는 AS-IS와 다른 폴더여야 합니다.</Alert>}
         {scanError && !scanning && <Alert color="red" p="xs">스캔하지 못했습니다: {scanError}</Alert>}

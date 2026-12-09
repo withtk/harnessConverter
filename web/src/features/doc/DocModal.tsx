@@ -5,7 +5,7 @@ import { RoundPage } from '../learn/RoundPage';
 import { useDocStore, type DocPage } from './docStore';
 import { DocView } from './DocView';
 
-const ROOT_LABEL = { tobe: 'TO-BE', profile: '콘솔 프로필 폴더', asis: 'AS-IS (읽기 전용)', file: '규칙 파일' } as const;
+const ROOT_LABEL = { tobe: 'TO-BE', analysis: 'AS-IS 분석 폴더 (.harness)', profile: '콘솔 프로필 폴더', asis: 'AS-IS (읽기 전용)', file: '규칙 파일' } as const;
 
 function pageTitle(p: DocPage) {
   if (p.type === 'profile') return 'AS-IS 프레임워크 프로필';

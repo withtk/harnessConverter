@@ -38,7 +38,7 @@ const SETUP: Step[] = [
   },
   {
     title: <>프로젝트 열기 <Where>처음 열면 저절로 뜨는 팝업 · 헤더의 프로젝트 이름</Where></>,
-    body: <>AS-IS 소스(읽기만 함), 그중 분석할 폴더, TO-BE(결과를 쓰는 곳)를 고르고 <B>열기</B>. JSP 목록이 뜹니다. 빠진 폴더가 있다고 나오면 <B>포함해서 다시 스캔</B>.</>,
+    body: <>AS-IS 소스(읽기만 함 — 분석 결과 .harness/ 만 씀), 그중 분석할 폴더, TO-BE(코드를 쓰는 곳 — 분석만 하면 비워도 됨)를 고르고 <B>열기</B>. JSP 목록이 뜹니다. 빠진 폴더가 있다고 나오면 <B>포함해서 다시 스캔</B>.</>,
   },
   {
     title: <><B>전체 구조 분석</B> <Where>1단계 분석 탭</Where></>,
@@ -122,14 +122,14 @@ export function ManualBody() {
         <Steps steps={SETUP} color="gray" />
       </Tabs.Panel>
       <Tabs.Panel value="analyze">
-        <Text size="sm" mb="md">JSP를 끝까지 따라가 분석 노트를 씁니다. 코드는 쓰지 않고, TO-BE에는 <code>.harness/screens/&lt;JSP 경로&gt;/</code> 아래 문서만 씁니다.</Text>
+        <Text size="sm" mb="md">JSP를 끝까지 따라가 분석 노트를 씁니다. 코드는 쓰지 않고, AS-IS 안 <code>.harness/screens/&lt;JSP 경로&gt;/</code> 에 노트만 씁니다. 같은 AS-IS를 다시 열면 지난 분석이 그대로 보입니다.</Text>
         <Steps steps={ANALYZE} color="violet" />
         <Alert color="violet" variant="light" p="xs" mt="md">사람이 판단할 곳은 4번 승인입니다. 승인 전에는 다음 분석도 기존 프로필로 합니다.</Alert>
       </Tabs.Panel>
       <Tabs.Panel value="code">
         <Text size="sm" mb="md">분석한 지식으로 실제 코드를 씁니다. BE를 먼저 만들고, 사람이 확인한 JSP만 FE로 넘어갑니다.</Text>
         <Steps steps={CODE} color="blue" />
-        <Alert color="blue" variant="light" p="xs" mt="md">사람이 판단할 곳은 2번 BE 확인입니다. AS-IS는 읽기만 하고 결과는 TO-BE에만 씁니다.</Alert>
+        <Alert color="blue" variant="light" p="xs" mt="md">사람이 판단할 곳은 2번 BE 확인입니다. AS-IS는 읽기만 하고(분석 폴더 .harness/ 제외) 코드는 TO-BE에만 씁니다.</Alert>
       </Tabs.Panel>
       <Tabs.Panel value="etc">
         <Stack gap="sm">

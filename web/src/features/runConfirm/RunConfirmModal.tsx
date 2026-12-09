@@ -93,12 +93,18 @@ function PlanBody({ plan }: { plan: RunPlan }) {
           <Alert variant="light" color="gray" p="xs">
             분석은 TO-BE에 쓰지 않습니다. 프로필은 콘솔 폴더의 <Code>.profiles/</Code> 아래에 저장됩니다.
           </Alert>
+        ) : plan.kind === 'learn' ? (
+          <div className={classes.tobe}>
+            <Text size="xs" fw={700} c="dimmed">분석 결과 폴더 (AS-IS 안 — 이 폴더만 씁니다)</Text>
+            <Text className={classes.tobePath}>{cfg.asis.replace(/[\\/]+$/, '')}/.harness</Text>
+            <Text size="xs" c="dimmed">JSP마다 screens/&lt;JSP 경로&gt;/note-rN.md, 실행 기록은 rounds/. AS-IS의 다른 파일은 건드리지 않습니다</Text>
+          </div>
         ) : (
           <div className={classes.tobe}>
             <Text size="xs" fw={700} c="dimmed">TO-BE 출력 루트</Text>
             <Text className={classes.tobePath}>{cfg.tobe}</Text>
             <Text size="xs" c="dimmed">
-              {plan.kind === 'learn' ? '이 아래 .harness/ 에 분석 노트·개정안만 씁니다 (JSP마다 .harness/screens/<JSP 경로>/)' : plan.phase === 'fe' ? '이 아래 frontend/ 에 파일을 만들거나 고칩니다' : '이 아래 backend/ 에 파일을 만들고, BE 인계 문서를 .harness/screens/<JSP 경로>/handoff.md 에 씁니다'}
+              {plan.phase === 'fe' ? '이 아래 frontend/ 에 파일을 만들거나 고칩니다' : '이 아래 backend/ 에 파일을 만들고, BE 인계 문서를 .harness/screens/<JSP 경로>/handoff.md 에 씁니다'}
             </Text>
           </div>
         )}
@@ -222,7 +228,7 @@ export function RunConfirmModal() {
     setInputs({ reference: cfg.reference, screens });
     setHints({});
     let alive = true;
-    harnessApi.screenHints(cfg.tobe, plan.files).then(h => {
+    harnessApi.screenHints(cfg.asis, cfg.tobe, plan.files).then(h => {
       if (!alive) return;
       setHints(h);
       setInputs(v => ({ ...v, screens: Object.fromEntries(plan.files.map(f => [f, v.screens[f]?.trim() ? v.screens[f] : h[f]?.path ?? ''])) }));

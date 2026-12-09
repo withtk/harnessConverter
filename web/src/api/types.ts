@@ -241,8 +241,8 @@ export interface ProfileInfo {
 }
 
 /* ---------- 문서 팝업 ---------- */
-/** tobe: TO-BE 아래(.harness/) · profile: 콘솔 .profiles/<AS-IS별>/ · asis: AS-IS 파일 · file: 규칙 파일 절대 경로 */
-export type DocRoot = 'tobe' | 'profile' | 'asis';
+/** tobe: TO-BE 아래(.harness/) · analysis: AS-IS/.harness/(분석 노트·라운드) · profile: 콘솔 .profiles/<AS-IS별>/ · asis: AS-IS 파일 · file: 규칙 파일 절대 경로 */
+export type DocRoot = 'tobe' | 'analysis' | 'profile' | 'asis';
 export interface DocRef {
   root: DocRoot;
   path: string;

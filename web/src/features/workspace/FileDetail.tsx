@@ -29,6 +29,7 @@ function Item({ title, children, actions }: { title: string; children: ReactNode
 function ScreenModal({ rel, opened, onClose }: { rel: string; opened: boolean; onClose: () => void }) {
   const map = useConfigStore(s => s.cfg.screenMap);
   const tobe = useConfigStore(s => s.cfg.tobe);
+  const asis = useConfigStore(s => s.cfg.asis);
   const update = useConfigStore(s => s.update);
   const [value, setValue] = useState('');
   const [hint, setHint] = useState<ScreenHint | null>(null);
@@ -37,7 +38,7 @@ function ScreenModal({ rel, opened, onClose }: { rel: string; opened: boolean; o
     if (!opened) return;
     setValue(screenOf(map, rel));
     setHint(null);
-    if (tobe) harnessApi.screenHints(tobe, [rel]).then(h => setHint(h[rel] ?? null)).catch(() => {});
+    if (asis) harnessApi.screenHints(asis, tobe, [rel]).then(h => setHint(h[rel] ?? null)).catch(() => {});
   }, [opened, rel]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Modal

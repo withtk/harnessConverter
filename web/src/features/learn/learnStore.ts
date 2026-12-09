@@ -57,19 +57,21 @@ export const useLearnStore = create<LearnState>()((set, get) => ({
 
   load: async () => {
     const { tobe, asis } = useConfigStore.getState().cfg;
-    if (!tobe.trim()) return set({ rounds: [], status: null });
+    if (!asis.trim()) return set({ rounds: [], status: null });
     set({ loading: true });
     try {
-      const [rounds, status] = await Promise.all([harnessApi.rounds(tobe), harnessApi.learnStatus(tobe, asis)]);
+      // 상태가 먼저: 예전에 TO-BE에 둔 분석을 AS-IS로 옮기는 일을 서버가 이때 한다
+      const status = await harnessApi.learnStatus(tobe, asis);
+      const rounds = await harnessApi.rounds(asis, tobe);
       set(s => ({ rounds, status, version: s.version + 1 }));
     } catch {
-      set({ rounds: [], status: null }); // TO-BE 가 아직 없을 수 있음
+      set({ rounds: [], status: null }); // AS-IS 가 아직 없을 수 있음
     }
     set({ loading: false });
   },
 
   start: async (files, warnings) => {
-    if (!useConfigStore.getState().cfg.tobe) return void useUiStore.getState().openProject();
+    if (!useConfigStore.getState().cfg.asis) return void useUiStore.getState().openProject();
     if (files.length > LEARN_MAX) return void toast(`분석은 한 번에 ${LEARN_MAX}개까지 고를 수 있습니다`);
     if (!(await confirmRun({ kind: 'learn', files, merge: true, warnings }))) return;
     const { cfg } = useConfigStore.getState();
@@ -102,7 +104,7 @@ export const useLearnStore = create<LearnState>()((set, get) => ({
 
   discard: async id => {
     try {
-      await harnessApi.discardRound(id, useConfigStore.getState().cfg.tobe);
+      await harnessApi.discardRound(id, useConfigStore.getState().cfg.asis);
       toast(`${id.toUpperCase()}를 버렸습니다 — 분석 노트는 남아 코드 작성 때 쓰입니다`);
       await get().load();
     } catch (e) {

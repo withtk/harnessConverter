@@ -55,7 +55,7 @@ function NotesTab({ d }: { d: RoundDetail }) {
           <DocView
             bare
             key={cur.rel}
-            docRef={{ root: 'tobe', path: cur.rel }}
+            docRef={{ root: 'analysis', path: cur.rel }}
             height="46vh"
             emptyText="(노트 파일이 없습니다 — 태스크 로그를 확인하세요)"
           />
@@ -87,7 +87,7 @@ function CheckTab({ d }: { d: RoundDetail }) {
     <Stack gap="md" style={{ height: '56vh', overflow: 'auto' }}>
       <ValidationView v={d.validation.proposed} what="프로필 개정안" rule={PROFILE_RULE} />
       <ValidationView v={d.validation.summary} what="라운드 요약" rule="섹션 1~6 제목" />
-      {d.round.merge?.outside && <Text size="sm" c="red">✗ 종합 태스크가 TO-BE의 .harness/ 밖 파일을 바꿔 실패 처리했습니다</Text>}
+      {d.round.merge?.outside && <Text size="sm" c="red">✗ 종합 태스크가 AS-IS의 .harness/ 밖 파일을 바꿔 실패 처리했습니다</Text>}
       {d.docs.notes.map(n => (
         <ValidationView key={n.file} v={n.validation} what={`노트 ${n.file}`} rule={n.ok === false && !n.validation ? '하네스가 실패해 검사하지 않았습니다' : '섹션 1~8 제목, AS-IS 실제 경로 2개 이상, .harness/ 밖 변경 없음'} />
       ))}
@@ -139,7 +139,7 @@ export function RoundPage({ id }: { id: string }) {
         <Tabs.Panel value="summary">
           <Recommend paths={d.recommend} />
           {d.docs.summary
-            ? <DocView bare docRef={{ root: 'tobe', path: d.docs.summary }} height="48vh" />
+            ? <DocView bare docRef={{ root: 'analysis', path: d.docs.summary }} height="48vh" />
             : <Text size="sm" c="dimmed">라운드 요약이 없습니다 ({ROUND_LABEL[r.status]}).</Text>}
         </Tabs.Panel>
         <Tabs.Panel value="notes"><NotesTab d={d} /></Tabs.Panel>

@@ -26,9 +26,9 @@ export const STAGE_BADGE: Record<Exclude<CodeStage, 'none'>, { label: string; co
   legacy: { label: '이관됨', color: 'green', title: '단계를 나누기 전에 한 번에(BE+FE) 이관한 파일' },
 };
 
-/** JSP 하나 = 폴더 하나: TO-BE/.harness/screens/<JSP 경로>/ (note-rN.md 분석 노트, handoff.md BE 인계 문서) */
+/** JSP 하나 = 폴더 하나: 분석 노트는 AS-IS/.harness/screens/<JSP 경로>/note-rN.md, BE 인계 문서는 TO-BE/.harness/screens/<JSP 경로>/handoff.md */
 const screenPath = (rel: string, name: string) => `.harness/screens/${rel}/${name}`;
 export const handoffDoc = (rel: string) => ({ root: 'tobe' as const, path: screenPath(rel, 'handoff.md'), title: `BE 인계: ${rel}` });
-export const noteDoc = (rel: string, round: string) => ({ root: 'tobe' as const, path: screenPath(rel, `note-${round}.md`), title: `분석 노트 ${round.toUpperCase()}: ${rel}` });
+export const noteDoc = (rel: string, round: string) => ({ root: 'analysis' as const, path: `screens/${rel}/note-${round}.md`, title: `분석 노트 ${round.toUpperCase()}: ${rel}` });
 export const asisDoc = (rel: string) => ({ root: 'asis' as const, path: rel, title: `AS-IS: ${rel}` });
 export const openHandoff = (rel: string) => openDoc(handoffDoc(rel));
