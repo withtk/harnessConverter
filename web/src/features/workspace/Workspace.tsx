@@ -2,7 +2,7 @@ import { Badge, Button, Divider, Group, Text } from '@mantine/core';
 import { useUiStore } from '@/app/uiStore';
 import { HelpTip } from '@/components';
 import { IconFileSearch, IconScan } from '@/components/icons';
-import { useJobRunning, useJobStore } from '../job';
+import { LiveLog, useJobRunning, useJobStore } from '../job';
 import { useLearnStore } from '../learn/learnStore';
 import { profileSummary, useProfileStore, useProfileSync } from '../profile/profileStore';
 import { FilesPanel } from '../scan/FilesPanel';
@@ -65,11 +65,12 @@ function Tools() {
   );
 }
 
-/** 본문: 분석 도구 → 왼쪽 JSP 목록 / 오른쪽 상세 */
+/** 본문: 분석 도구 → (실행 중이면 실시간 로그) → 왼쪽 JSP 목록 / 오른쪽 상세 */
 export function Workspace() {
   return (
     <div className={classes.page}>
       <Tools />
+      <LiveLog />
       <div className={classes.body}>
         <div className={classes.left}><FilesPanel /></div>
         <div className={classes.right}><FileDetail /></div>
