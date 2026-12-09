@@ -23,12 +23,17 @@ export function dryArchive(prompt, file) {
   write(out, JSON.stringify(api ? [{ key: `api:${api}`, tobe: `GET /api/dry${api.replace(/\.\w+$/, '')} (테스트)`, where: `backend/src/main/java/dry/${name}/${pascal(name)}Controller.java` }] : [], null, 2));
 }
 
-/** BE 묶음 폴더 (기본 템플릿 "코드 묶음 폴더: …" 또는 하네스가 붙인 안내 끝의 경로) */
-const bundleTarget = prompt => (prompt.match(/^코드 묶음 폴더: *(\S.*)$/m) || prompt.match(/^# BE 묶음[^\n]*\n[^\n]*: *(\S+)\s*$/m))?.[1].trim();
-const apisTarget = prompt => (prompt.match(/^API 목록 쓰기: *(\S.*)$/m) || prompt.match(/^# API 목록\n[^\n]*: *(\S+)\s*$/m))?.[1].trim();
-
-function writeHandoff(target, file, name, ctrl) {
-  write(target, `# BE 인계: ${file}
+/** 반환: 'be' | 'fe' | null (단계 표시가 없는 예전 프롬프트) */
+export function dryCode(prompt, file) {
+  dryArchive(prompt, file);
+  const name = path.basename(file).replace(/\.[^.]+$/, '');
+  const Name = pascal(name);
+  const target = handoffTarget(prompt);
+  const fe = isFe(prompt);
+  if (target && !fe) {
+    const ctrl = `backend/src/main/java/dry/${name}/${Name}Controller.java`;
+    write(ctrl, `// TODO(migration) 테스트 프리셋이 만든 가짜 Controller — AS-IS: ${file}\npackage dry.${name};\n\npublic class ${Name}Controller {}\n`);
+    write(target, `# BE 인계: ${file}
 ## 1. API
 | # | 메서드 | TO-BE 경로 | 요청 DTO | 응답 DTO | AS-IS URL | SQL ID / RFC | 화면에서 쓰는 곳 |
 |---|---|---|---|---|---|---|---|
@@ -43,63 +48,6 @@ function writeHandoff(target, file, name, ctrl) {
 ## 5. TODO·미확인
 - LLM 없이 만든 가짜 인계 문서
 `);
-}
-
-/** 반환: 'be' | 'fe' | null (단계 표시가 없는 예전 프롬프트) */
-export function dryCode(prompt, file) {
-  dryArchive(prompt, file);
-  const name = path.basename(file).replace(/\.[^.]+$/, '');
-  const Name = pascal(name);
-  const target = handoffTarget(prompt);
-  const fe = isFe(prompt);
-  const bundle = bundleTarget(prompt);
-  if (target && !fe && bundle) {
-    // BE 묶음: TO-BE 와 같은 상대 경로로 묶음 폴더에. 공통 Mapper XML 은 TO-BE 에 있으면 그 완성본(수정)으로
-    const base = `backend/src/main/java/dry/${name}`;
-    const ctrl = `${base}/${Name}Controller.java`;
-    write(path.join(bundle, ctrl), `package dry.${name};
-
-import io.swagger.v3.oas.annotations.Operation;
-import org.springframework.web.bind.annotation.*;
-
-// TODO(migration) 테스트 프리셋이 만든 가짜 Controller — AS-IS: ${file}
-@RestController
-public class ${Name}Controller {
-    private final ${Name}Service service;
-
-    public ${Name}Controller(${Name}Service service) { this.service = service; }
-
-    @Operation(summary = "${name} 목록 조회")
-    @GetMapping("/api/dry/${name}")
-    public java.util.List<${Name}Row> select${Name}List(@ModelAttribute ${Name}Search req) {
-        return service.list(req);
-    }
-
-    @PostMapping("/api/dry/${name}")
-    public void save${Name}(@RequestBody ${Name}Row row) {
-        service.save(row);
-    }
-}
-`);
-    write(path.join(bundle, `${base}/${Name}Service.java`), `package dry.${name};\n\n@org.springframework.stereotype.Service\npublic class ${Name}Service {\n    public java.util.List<${Name}Row> list(${Name}Search req) { return java.util.List.of(); }\n    public void save(${Name}Row row) {}\n}\n`);
-    write(path.join(bundle, `${base}/dto/${Name}Search.java`), `package dry.${name};\n\npublic record ${Name}Search(String keyword) {}\n`);
-    write(path.join(bundle, `${base}/dto/${Name}Row.java`), `package dry.${name};\n\npublic record ${Name}Row(String id, String name) {}\n`);
-    const xml = 'backend/src/main/resources/mapper/dry/DryMapper.xml';
-    const tobe = prompt.match(/^TO-BE 루트[^:]*: *(\S.*)$/m)?.[1].trim();
-    const prev = tobe && fs.existsSync(path.join(tobe, xml)) ? fs.readFileSync(path.join(tobe, xml), 'utf8') : '<mapper namespace="dry">\n</mapper>\n';
-    write(path.join(bundle, xml), prev.replace('</mapper>', `  <select id="select${Name}List">SELECT 1 FROM DUAL /* ${file} */</select>\n</mapper>`));
-    const apis = apisTarget(prompt);
-    if (apis) write(apis, JSON.stringify([
-      { method: 'GET', path: `/api/dry/${name}`, summary: `${name} 목록 조회`, controller: ctrl, handler: `select${Name}List`, request: `${Name}Search`, response: `List<${Name}Row>`, asisUrl: '(테스트)', sql: `dry.select${Name}List`, files: [`${base}/${Name}Service.java`, xml, `${base}/dto/${Name}Search.java`, `${base}/dto/${Name}Row.java`] },
-      { method: 'POST', path: `/api/dry/${name}`, summary: `${name} 저장`, controller: ctrl, handler: `save${Name}`, request: `${Name}Row`, response: 'void', asisUrl: '(테스트)', sql: '-', files: [`${base}/${Name}Service.java`, `${base}/dto/${Name}Row.java`] },
-    ], null, 2));
-    writeHandoff(target, file, name, ctrl);
-    return 'be';
-  }
-  if (target && !fe) {
-    const ctrl = `backend/src/main/java/dry/${name}/${Name}Controller.java`;
-    write(ctrl, `// TODO(migration) 테스트 프리셋이 만든 가짜 Controller — AS-IS: ${file}\npackage dry.${name};\n\npublic class ${Name}Controller {}\n`);
-    writeHandoff(target, file, name, ctrl);
     return 'be';
   }
   if (fe) {

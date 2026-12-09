@@ -82,19 +82,19 @@ const ANALYZE: Step[] = [
 const CODE: Step[] = [
   {
     title: <>BE 만들기 <Where>2단계 BE 작성 탭</Where></>,
-    body: <>목록은 <B>BE 전</B>만 보입니다. JSP를 체크하고 <B>BE 실행</B>. 팝업에서 기준 구현과 JSP마다 퍼블리싱 화면을 묻습니다(분석 노트에서 찾은 후보로 미리 채워 둠, 비우면 하네스가 찾음). TO-BE를 읽어 구조를 맞추고 backend 묶음·BE 인계 문서·API 목록을 만듭니다(TO-BE에는 아직 쓰지 않음).</>,
+    body: <>목록은 <B>BE 전</B>만 보입니다. JSP를 체크하고 <B>BE 실행</B>. 팝업에서 기준 구현과 JSP마다 퍼블리싱 화면을 묻습니다(분석 노트에서 찾은 후보로 미리 채워 둠, 비우면 하네스가 찾음). backend와 BE 인계 문서를 씁니다.</>,
   },
   {
-    title: <><B>묶음 확인</B> → TO-BE에 삽입</>,
-    body: <>필터 <B>삽입 대기</B>에서 JSP를 누르고 상세의 <B>묶음 확인</B>. API마다 코드를 보고 <B>API ID</B>를 넣습니다(Swagger operationId). 파일 목록에서 새 파일·수정·충돌을 본 뒤 TO-BE 폴더를 확인하고 <B>TO-BE에 삽입</B>. 잘못 넣었으면 <B>삽입 되돌리기</B>.</>,
+    title: <>결과 보고 <B>BE 확인</B></>,
+    body: <>오른쪽 상세의 <B>인계 문서</B>와 <B>결과 파일</B>로 확인합니다. 괜찮으면 상세의 <B>BE 확인</B>, 여러 개면 필터 <B>확인 대기</B> → 체크 → <B>BE 확인</B>. 잘못 눌렀으면 <B>확인 취소</B>.</>,
   },
   {
     title: <>FE 만들기 <Where>3단계 FE 작성 탭</Where></>,
-    body: <>목록은 <B>FE 대기</B>(BE 묶음을 삽입한 JSP)만 보입니다. 체크하고 <B>FE 실행</B>. 퍼블리싱 화면을 한 번 더 확인합니다.</>,
+    body: <>목록은 <B>FE 대기</B>(BE 확인된 JSP)만 보입니다. 체크하고 <B>FE 실행</B>. 퍼블리싱 화면을 한 번 더 확인합니다.</>,
   },
   {
     title: <>결과 확인</>,
-    body: <>필터 <B>FE 완료</B>로 끝난 JSP를 봅니다. BE를 다시 실행하면 새 묶음이 생기고 <B>FE 다시</B> 표시가 붙으니, 새 묶음을 삽입한 뒤 FE를 다시 돌리면 됩니다.</>,
+    body: <>필터 <B>FE 완료</B>로 끝난 JSP를 봅니다. BE를 다시 실행하면 확인이 풀리고 <B>FE 다시</B> 표시가 붙으니, 다시 <B>BE 확인</B> → FE 순서로 돌리면 됩니다.</>,
   },
 ];
 
@@ -129,7 +129,7 @@ export function ManualBody() {
       <Tabs.Panel value="code">
         <Text size="sm" mb="md">분석한 지식으로 실제 코드를 씁니다. BE를 먼저 만들고, 사람이 확인한 JSP만 FE로 넘어갑니다.</Text>
         <Steps steps={CODE} color="blue" />
-        <Alert color="blue" variant="light" p="xs" mt="md">사람이 판단할 곳은 2번 묶음 확인·삽입입니다. AS-IS는 읽기만 하고, BE는 확인 뒤 삽입할 때만 TO-BE에 들어갑니다.</Alert>
+        <Alert color="blue" variant="light" p="xs" mt="md">사람이 판단할 곳은 2번 BE 확인입니다. AS-IS는 읽기만 하고 코드는 TO-BE에만 씁니다.</Alert>
       </Tabs.Panel>
       <Tabs.Panel value="etc">
         <Stack gap="sm">

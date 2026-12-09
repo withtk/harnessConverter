@@ -14,7 +14,7 @@ import { filterFiles, isFragment, selectedFiles, useScanStore } from './scanStor
 import { FileRow } from './FileRow';
 import { FileTree } from './FileTree';
 import { allDirPaths, buildTree } from './buildFileTree';
-import { codeStage, legacyBe, type CodeStage } from './codeStage';
+import { codeStage, type CodeStage } from './codeStage';
 import classes from './scan.module.css';
 
 const EMPTY = new Set<string>();
@@ -24,8 +24,8 @@ type Filter = 'todo' | 'analyzed' | 'be' | 'confirmed' | 'fe' | 'all' | 'fragmen
 /** 단계마다 목록 필터. 첫 번째가 그 단계에서 할 일(기본값) */
 const FILTERS: Record<Step, { value: Filter; label: string }[]> = {
   analyze: [{ value: 'todo', label: '미분석' }, { value: 'analyzed', label: '분석됨' }, { value: 'all', label: '전체' }, { value: 'fragment', label: '조각' }],
-  be: [{ value: 'todo', label: 'BE 전' }, { value: 'be', label: '삽입 대기' }, { value: 'confirmed', label: '삽입됨' }, { value: 'all', label: '전체' }, { value: 'fragment', label: '조각' }],
-  fe: [{ value: 'todo', label: 'FE 대기' }, { value: 'fe', label: 'FE 완료' }, { value: 'be', label: 'BE 삽입 대기' }, { value: 'all', label: '전체' }],
+  be: [{ value: 'todo', label: 'BE 전' }, { value: 'be', label: '확인 대기' }, { value: 'confirmed', label: 'BE 확인됨' }, { value: 'all', label: '전체' }, { value: 'fragment', label: '조각' }],
+  fe: [{ value: 'todo', label: 'FE 대기' }, { value: 'fe', label: 'FE 완료' }, { value: 'be', label: 'BE 확인 대기' }, { value: 'all', label: '전체' }],
 };
 const RUN_LABEL: Record<Step, string> = { analyze: '분석 실행', be: 'BE 실행', fe: 'FE 실행' };
 
@@ -98,7 +98,7 @@ function runWarnings(step: Step, files: string[], status: LearnStatus | null, fr
     const unanalyzed = files.filter(f => !status?.files[f]).length;
     if (unanalyzed) w.push(`분석 노트가 없는 JSP ${unanalyzed}개는 전체 구조 프로필만 보고 작성합니다.`);
     const redo = files.filter(f => stageOf(status, f) !== 'none').length;
-    if (redo) w.push(`이미 BE를 실행한 JSP ${redo}개가 있습니다. 다시 실행하면 새 묶음을 만들고 삽입 표시가 풀립니다. 새 묶음을 삽입한 뒤 FE도 다시 실행해야 할 수 있습니다.`);
+    if (redo) w.push(`이미 BE를 실행한 JSP ${redo}개가 있습니다. 다시 실행하면 BE 확인이 풀리고, 확인 후 FE도 다시 실행해야 할 수 있습니다.`);
   }
   if (step !== 'fe' && !profileExists) w.push('전체 구조 프로필이 없습니다. 분석 탭의 "전체 구조 분석"을 먼저 하면 더 정확합니다.');
   if (fragments) w.push(`include 조각 ${fragments}개가 들어 있습니다. 조각은 그것을 불러 쓰는 화면과 함께 읽으므로 보통 따로 돌릴 필요가 없습니다.`);
@@ -152,12 +152,11 @@ export function FilesPanel() {
   );
   const allOn = visible.length > 0 && visibleChecked === visible.length;
   const files = selectedFiles({ result, checked });
-  // FE는 BE가 TO-BE에 들어간(삽입·확인) 파일만 실행한다. 나머지 선택은 실행 팝업에서 뺀다고 알린다
+  // FE는 BE 확인된 파일만 실행한다. 나머지 선택은 실행 팝업에서 뺀다고 알린다
   const runFiles = step === 'fe' ? files.filter(r => !!status?.code?.[r]?.confirmed) : files;
   const skipped = files.length - runFiles.length;
-  // 묶음 이전 방식으로 BE를 한 파일만 일괄 확인 (묶음은 파일마다 "묶음 확인"에서 삽입)
-  const toConfirm = step === 'be' ? files.filter(r => stageOf(status, r) === 'be' && legacyBe(status?.code?.[r])) : [];
-  const toUnconfirm = step === 'be' ? files.filter(r => stageOf(status, r) === 'confirmed' && legacyBe(status?.code?.[r])) : [];
+  const toConfirm = step === 'be' ? files.filter(r => stageOf(status, r) === 'be') : [];
+  const toUnconfirm = step === 'be' ? files.filter(r => stageOf(status, r) === 'confirmed') : [];
   const n = runFiles.length;
   const tooMany = step === 'analyze' && n > LEARN_MAX;
 
@@ -225,7 +224,7 @@ export function FilesPanel() {
         <Text size="sm" c={tooMany ? 'red' : undefined}>
           <b>{files.length}</b>개 선택
           <Text span size="xs" c="dimmed">
-            {step === 'analyze' ? ` · 권장 1~${LEARN_RECOMMENDED}개, 최대 ${LEARN_MAX}개` : skipped ? ` · BE 삽입 전 ${skipped}개는 빼고 실행` : ''}
+            {step === 'analyze' ? ` · 권장 1~${LEARN_RECOMMENDED}개, 최대 ${LEARN_MAX}개` : skipped ? ` · BE 확인 전 ${skipped}개는 빼고 실행` : ''}
           </Text>
         </Text>
         {files.length > 0 && (
@@ -248,7 +247,7 @@ export function FilesPanel() {
           rightSection={<Badge size="md" variant="white" color={color} circle={n < 10}>{n}</Badge>}
           loading={starting}
           disabled={!n || running || tooMany}
-          title={running ? '실행 중인 작업이 끝나면 누를 수 있습니다' : tooMany ? `분석은 한 번에 ${LEARN_MAX}개까지` : step === 'fe' && !n && files.length ? '고른 JSP 중 BE 묶음을 삽입한 것이 없습니다' : !n ? '왼쪽 체크박스로 JSP를 고르세요' : undefined}
+          title={running ? '실행 중인 작업이 끝나면 누를 수 있습니다' : tooMany ? `분석은 한 번에 ${LEARN_MAX}개까지` : step === 'fe' && !n && files.length ? '고른 JSP 중 BE 확인된 것이 없습니다' : !n ? '왼쪽 체크박스로 JSP를 고르세요' : undefined}
           onClick={run}
         >
           {RUN_LABEL[step]}
@@ -259,7 +258,7 @@ export function FilesPanel() {
 }
 
 /**
- * 이 단계로 files 를 실행: FE는 BE를 삽입한 것만 남기고, 주의 사항을 모아 실행 팝업으로 넘긴다
+ * 이 단계로 files 를 실행: FE는 BE 확인된 것만 남기고, 주의 사항을 모아 실행 팝업으로 넘긴다
  * (목록의 실행 버튼과 오른쪽 상세의 "이 JSP만" 버튼이 같이 쓴다)
  */
 export function startStep(step: Step, files: string[]) {
@@ -268,9 +267,9 @@ export function startStep(step: Step, files: string[]) {
   const fragments = new Set(result?.files.filter(isFragment).map(f => f.rel));
   const runFiles = step === 'fe' ? files.filter(r => !!status?.code?.[r]?.confirmed) : files;
   const skipped = files.length - runFiles.length;
-  if (!runFiles.length) return void toast(step === 'fe' ? 'BE 묶음을 TO-BE에 삽입한 JSP가 없습니다' : '실행할 JSP를 고르세요');
+  if (!runFiles.length) return void toast(step === 'fe' ? 'BE 확인된 JSP가 없습니다' : '실행할 JSP를 고르세요');
   const warnings = runWarnings(step, runFiles, status, runFiles.filter(r => fragments.has(r)).length, !!useProfileStore.getState().info?.exists);
-  if (skipped) warnings.unshift(`고른 JSP 중 ${skipped}개는 아직 BE 묶음을 삽입하기 전이라 뺍니다. BE 작성 탭에서 "묶음 확인"을 눌러 TO-BE에 삽입하세요.`);
+  if (skipped) warnings.unshift(`고른 JSP 중 ${skipped}개는 아직 BE 확인 전이라 뺍니다. BE 작성 탭에서 인계 문서를 보고 "BE 확인"을 누르세요.`);
   if (step === 'analyze') void useLearnStore.getState().start(runFiles, warnings);
   else void useJobStore.getState().start(runFiles, step, warnings);
 }

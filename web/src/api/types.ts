@@ -329,11 +329,6 @@ export interface ScreenHint {
 /** 파일 하나의 코드 작성 단계 (시각 ms). BE를 다시 하면 confirmed 는 지워진다 */
 export interface CodeFileState {
   be?: number;
-  /** 마지막 BE 묶음 번호 (b1…) */
-  bundle?: string;
-  /** TO-BE에 삽입한 묶음 번호 */
-  inserted?: string;
-  /** 삽입 시각 (FE를 실행할 수 있음) */
   confirmed?: number;
   fe?: number;
   /** 단계를 나누기 전 한 번에(BE+FE) 이관한 기록 */
@@ -465,60 +460,4 @@ export interface ArchiveView {
   archive: Archive | null;
   desc: Record<string, ArchiveDesc>;
   tobe: Record<string, ArchiveTobe>;
-}
-
-/* ---------- BE 묶음 ---------- */
-export type BundleStatus = 'ready' | 'inserted' | 'replaced' | 'failed' | 'stopped' | 'running' | string;
-/** ok: 그대로 넣으면 됨 · same: TO-BE에 이미 같은 내용 · exists: 새 파일인데 TO-BE에 다른 내용 · changed: 생성 뒤 TO-BE 원본이 바뀜 · missing: 고칠 원본이 없음 */
-export type BundleFileState = 'ok' | 'same' | 'exists' | 'changed' | 'missing';
-export interface BundleSummary {
-  id: string;
-  n: number;
-  file: string;
-  tobe?: string;
-  createdAt?: number;
-  status: BundleStatus;
-  files: { rel: string; kind: 'add' | 'modify' }[];
-  inserted?: { at: number; tobe: string };
-}
-export interface BundleFile {
-  rel: string;
-  kind: 'add' | 'modify';
-  content: string;
-  /** 지금 TO-BE 내용 (없으면 null) */
-  current: string | null;
-  state: BundleFileState;
-}
-export interface BundleApi {
-  index: number;
-  method: string;
-  path: string;
-  summary?: string;
-  controller: string;
-  handler: string;
-  request?: string;
-  response?: string;
-  asisUrl?: string;
-  sql?: string;
-  files?: string[];
-  apiId: string;
-  /** Controller 메서드 코드 (어노테이션 포함) */
-  code: string;
-}
-export interface BundleDetail extends BundleSummary {
-  target: string;
-  files: BundleFile[];
-  apis: BundleApi[];
-  /** 분석 폴더(analysis 루트) 기준 인계 문서 경로 */
-  handoffRel: string | null;
-  conflicts: { rel: string; state: BundleFileState }[];
-  undone?: { at: number; skipped: string[] };
-}
-export interface BundleInsertResult {
-  ok: boolean;
-  conflicts?: { rel: string; state: BundleFileState }[];
-  inserted?: number;
-  added?: number;
-  replaced?: number;
-  verify?: { cmd: string; code: number; ms: number; tail: string } | null;
 }

@@ -34,8 +34,8 @@ function useProgress() {
 
 const STEP_HINT: Record<Step, string> = {
   analyze: 'JSP를 끝까지 따라가 분석 노트를 씁니다',
-  be: 'TO-BE를 분석해 backend 묶음(Controller·Service·Mapper·XML·DTO)과 BE 인계 문서를 만들고, 확인 뒤 TO-BE에 삽입합니다',
-  fe: 'BE를 TO-BE에 삽입한 JSP의 frontend를 씁니다',
+  be: 'backend와 BE 인계 문서를 씁니다',
+  fe: 'BE 확인된 JSP의 frontend를 씁니다',
 };
 
 function StepBar() {
@@ -44,7 +44,7 @@ function StepBar() {
   const p = useProgress();
   const sub: Record<Step, string> = {
     analyze: `분석됨 ${p.analyze} / ${p.total}`,
-    be: `BE 완료 ${p.be} / ${p.total}${p.waiting ? ` · 삽입 대기 ${p.waiting}` : ''}`,
+    be: `BE 완료 ${p.be} / ${p.total}${p.waiting ? ` · 확인 대기 ${p.waiting}` : ''}`,
     fe: `FE 완료 ${p.fe} / ${p.total}${p.ready ? ` · 실행 가능 ${p.ready}` : ''}`,
   };
   return (

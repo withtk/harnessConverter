@@ -302,14 +302,10 @@ export const HANDOFF_SECTIONS = ['API', '타입', '화면 동작', '퍼블리싱
  * 섹션 ## 1.~## 5., 백틱 경로. 인계 문서에는 TO-BE(backend 파일)와 AS-IS(화면 동작 근거) 경로가 섞여 있어
  * 어느 쪽에든 있으면 확인된 것으로 본다. TO-BE에 실제로 있는 경로(만든 Controller·DTO)가 하나도 없으면 실패
  */
-/** tobe: TO-BE 루트 또는 [TO-BE, BE 묶음 files/] — 묶음에만 있는 새 파일 경로도 TO-BE 경로로 인정한다 */
 export async function validateHandoff(text, asis, tobe) {
   const v = await validateDoc(text, asis, { sections: HANDOFF_SECTIONS, minCited: 0, what: '인계 문서' });
   if (!text?.trim()) return v;
-  const inAsis = await citedPaths(text, asis);
-  const found = new Set();
-  for (const root of [].concat(tobe).filter(Boolean)) for (const f of (await citedPaths(text, root)).found) found.add(f);
-  const inTobe = { found: [...found] };
+  const inAsis = await citedPaths(text, asis), inTobe = await citedPaths(text, tobe);
   const tobeSet = new Set(inTobe.found);
   const missing = inAsis.missing.filter(p => !tobeSet.has(p));
   v.warnings = v.warnings.filter(w => !w.startsWith('AS-IS에 없는 경로'));

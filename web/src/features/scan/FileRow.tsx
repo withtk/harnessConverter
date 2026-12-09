@@ -48,7 +48,7 @@ export const FileRow = memo(function FileRow({ file, checked, onToggle, focused,
           )}
           {analyzed && <Badge size="xs" variant="light" color="violet" tt="none">분석 {analyzed.toUpperCase()}</Badge>}
           {badge && <Badge size="xs" variant="light" color={badge.color} tt="none" title={badge.title}>{badge.label}</Badge>}
-          {feStale(code) && <Badge size="xs" variant="outline" color="gray" tt="none" title="FE를 한 뒤에 BE를 다시 실행했습니다. 새 BE 묶음을 삽입한 뒤 FE도 다시 실행하세요">FE 다시</Badge>}
+          {feStale(code) && <Badge size="xs" variant="outline" color="gray" tt="none" title="FE를 한 뒤에 BE를 다시 실행했습니다. BE 확인 후 FE도 다시 실행하세요">FE 다시</Badge>}
           <span>{formatKB(file.size)}</span>
         </Group>
       }

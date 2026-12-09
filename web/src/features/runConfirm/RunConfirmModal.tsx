@@ -37,12 +37,12 @@ function steps(p: RunPlan, c: HarnessConfig, concurrency: number): string[] {
     '끝나면 승인 대기 — "분석 기록"에서 승인해야 프로필이 바뀝니다',
   ] : ['이 라운드에서 통과한 노트로 종합만 다시 실행합니다', '끝나면 승인 대기'];
   return p.phase === 'fe' ? [
-    `TO-BE에 삽입한 backend와 BE 인계 문서를 보고 JSP ${p.files.length}개의 frontend를 ${par} 작성합니다`,
+    `확인된 backend와 BE 인계 문서를 보고 JSP ${p.files.length}개의 frontend를 ${par} 작성합니다`,
     c.feVerify ? `파일마다 검증 명령을 실행합니다: ${c.feVerify}` : '검증 명령 없음',
   ] : [
-    `TO-BE를 읽어 구조를 맞추고, JSP ${p.files.length}개마다 backend 묶음(Controller·Service·Mapper·XML·DTO)·BE 인계 문서·API 목록을 ${par} 만듭니다 — TO-BE에는 쓰지 않습니다`,
-    '끝나면 "묶음 확인"에서 API마다 코드를 보고 API ID를 넣은 뒤 TO-BE에 삽입합니다 — 삽입해야 FE를 실행할 수 있습니다',
-    c.verify ? `검증 명령은 삽입할 때 TO-BE에서 실행합니다: ${c.verify}` : '검증 명령 없음 (삽입 팝업에서 넣을 수 있음)',
+    `JSP ${p.files.length}개마다 backend 코드와 BE 인계 문서를 ${par} 작성합니다`,
+    c.verify ? `파일마다 검증 명령을 실행합니다: ${c.verify}` : '검증 명령 없음',
+    '끝나면 인계 문서와 backend를 보고 "BE 확인"을 눌러야 FE를 실행할 수 있습니다',
   ];
 }
 
@@ -103,10 +103,10 @@ function PlanBody({ plan }: { plan: RunPlan }) {
           </div>
         ) : (
           <div className={classes.tobe}>
-            <Text size="xs" fw={700} c="dimmed">{plan.phase === 'fe' ? 'TO-BE 출력 루트' : 'TO-BE (읽기 전용 — 구조 분석·삽입 대상)'}</Text>
+            <Text size="xs" fw={700} c="dimmed">TO-BE 출력 루트</Text>
             <Text className={classes.tobePath}>{cfg.tobe}</Text>
             <Text size="xs" c="dimmed">
-              {plan.phase === 'fe' ? '이 아래 frontend/ 에 파일을 만들거나 고칩니다' : `실행 중에는 읽기만 합니다. 묶음은 이 콘솔의 ${learnDir || '.profiles/<AS-IS별>'}/screens/<JSP 경로>/be/bN/ 에 만들고, 확인 뒤 삽입할 때 TO-BE backend/ 와 .harness/screens/<JSP 경로>/handoff.md 에 들어갑니다`}
+              {plan.phase === 'fe' ? '이 아래 frontend/ 에 파일을 만들거나 고칩니다' : '이 아래 backend/ 에 파일을 만들고, BE 인계 문서를 .harness/screens/<JSP 경로>/handoff.md 에 씁니다'}
             </Text>
           </div>
         )}
