@@ -74,7 +74,7 @@ export function DonePanel() {
                 <Table.Th w={90}>단계</Table.Th>
                 <Table.Th w={70}>분석</Table.Th>
                 <Table.Th w={140}>BE 완료</Table.Th>
-                <Table.Th w={140}>BE 확인</Table.Th>
+                <Table.Th w={140}>BE 삽입</Table.Th>
                 <Table.Th w={140}>FE 완료</Table.Th>
               </Table.Tr>
             </Table.Thead>

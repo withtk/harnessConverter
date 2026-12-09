@@ -81,16 +81,16 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 | 프로젝트 팝업 | AS-IS(읽기만), 그중 분석할 폴더(선택), TO-BE(결과를 쓰는 곳). 경로가 비어 있으면 처음에 저절로 뜨고, 저장된 경로로 스캔이 안 되면 까닭을 보여 주며 다시 뜬다. **열기**를 누르면 스캔하고, 스캔이 되면 닫힌다. AS-IS·TO-BE 칸 아래 **최근**에 예전에 열었던 경로(스캔된 것만, 칸마다 최근 8개, 이 브라우저 localStorage `jspharness.recentPaths`)가 보여 눌러서 바로 고른다. × 는 목록에서만 뺀다 |
 | 단계 탭 | 1단계 분석(`분석됨 x / N`) · 2단계 BE 작성(`BE 완료 x / N · 확인 대기 n`) · 3단계 FE 작성(`FE 완료 x / N · 실행 가능 n`). N은 조각을 뺀 화면 JSP 수. 단계를 바꾸면 체크가 풀린다(다른 단계 필터에 가려진 파일이 실행되지 않게). 고른 단계는 브라우저에 저장 |
 | 단계 도구 줄 | 1단계: 전체 구조 상태 · **전체 구조 분석**(다시 분석) · 프로필 보기 · **분석 기록**(승인 대기 수). 2·3단계: 기준 구현 줄 수 · 고치기 · **결과 파일**. 항상: 아카이브, 실행 로그(작업이 있을 때) |
-| 왼쪽 JSP 목록 | 단계마다 필터가 다르고 첫 필터가 "이 단계에서 할 것"이다. 체크한 것을 아래 실행 버튼(단계 색)으로 실행. 2단계에서는 아래에 **BE 확인 / 확인 취소**도 있다 |
-| 오른쪽 상세 | 목록에서 누른 JSP 하나: **1. 분석 노트**(노트 보기 · 이 JSP 분석), **2. BE 작성**(인계 문서 · BE 확인/확인 취소 · 이 JSP BE 실행), **3. FE 작성**(이 JSP FE 실행), **퍼블리싱 화면**(지정·바꾸기 — BE 인계 문서·분석 노트에서 찾은 후보를 보여 줌), AS-IS 원문 보기. 조각이면 그것을 include 하는 JSP 목록 |
+| 왼쪽 JSP 목록 | 단계마다 필터가 다르고 첫 필터가 "이 단계에서 할 것"이다. 체크한 것을 아래 실행 버튼(단계 색)으로 실행. 2단계 BE는 파일마다 오른쪽 상세의 **묶음 확인**에서 TO-BE에 삽입한다 |
+| 오른쪽 상세 | 목록에서 누른 JSP 하나: **1. 분석 노트**(노트 보기 · 이 JSP 분석), **2. BE 작성**(묶음 확인 · 인계 문서(삽입 뒤) · 이 JSP BE 실행), **3. FE 작성**(이 JSP FE 실행), **퍼블리싱 화면**(지정·바꾸기 — BE 인계 문서·분석 노트에서 찾은 후보를 보여 줌), AS-IS 원문 보기. 조각이면 그것을 include 하는 JSP 목록 |
 | 실행 로그 | 실행하면 아래에서 올라오는 창. 닫아도 작업은 계속되고, 헤더 배지나 "실행 로그"로 다시 연다 |
 | 분석 기록 · 아카이브 · 결과 파일 | 가끔 보는 화면이라 누를 때 큰 팝업으로 |
 
 | 단계 | 필터 (첫 번째가 기본) | TO-BE에 쓰는 것 |
 |---|---|---|
 | 1. 분석 | 미분석 / 분석됨 / 전체 / 조각 | `.harness/` 아래 문서만 |
-| 2. BE 작성 | BE 전 / 확인 대기 / BE 확인됨 / 전체 / 조각 | backend + BE 인계 문서 |
-| 3. FE 작성 | FE 대기(BE 확인됨) / FE 완료 / BE 확인 대기 / 전체 | frontend |
+| 2. BE 작성 | BE 전 / 삽입 대기 / 삽입됨 / 전체 / 조각 | BE 묶음(backend + BE 인계 문서 + API 목록) → 확인 → TO-BE에 삽입 |
+| 3. FE 작성 | FE 대기(BE 삽입됨) / FE 완료 / BE 삽입 대기 / 전체 | frontend |
 
 **실행 팝업** — 그 단계에 필요한 것만 보여 주고 묻는다:
 
@@ -99,11 +99,11 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 | 전체 구조 분석 | 대상 폴더·예상 시간 |
 | 1. 분석 | 대상 JSP(권장 1~5개, 10개 넘으면 막음), 승인 대기 라운드·조각·프로필 없음 경고 |
 | 2. BE 작성 | **기준 구현**(`역할: 경로` 줄마다, 저장된 것이 있으면 접어 둠), JSP마다 **퍼블리싱 화면**(저장된 값 → BE 인계 문서 → 분석 노트에서 찾은 후보 순으로 미리 채움, 비우면 하네스가 규칙대로 찾음). 분석 노트 없는 JSP·이미 BE를 실행한 JSP·조각 경고 |
-| 3. FE 작성 | 2단계와 같음. BE 확인되지 않은 JSP는 빼고 경고 |
+| 3. FE 작성 | 2단계와 같음. BE 묶음을 삽입하지 않은 JSP는 빼고 경고 |
 
 팝업에서 적은 기준 구현·퍼블리싱 화면은 저장돼 다음 실행에 그대로 들어가고, ⚙ 설정 › 컨텍스트·규칙에서 한꺼번에 고칠 수 있다.
 
-- 목록 행 배지: `분석됨 R2`(마지막으로 분석한 라운드), `조각`, 코드 작성 단계 `BE 완료`(확인 대기) → `BE 확인`(FE 대기) → `FE 완료`, `FE 다시`(FE 뒤에 BE를 다시 실행), `이관됨`(단계를 나누기 전 한 번에 이관)
+- 목록 행 배지: `분석됨 R2`(마지막으로 분석한 라운드), `조각`, 코드 작성 단계 `묶음 대기`(삽입 대기) → `BE 삽입됨`(FE 대기) → `FE 완료`, `FE 다시`(FE 뒤에 BE를 다시 실행), `이관됨`(단계를 나누기 전 한 번에 이관)
 - 목록 보기: **폴더별**(기본, 트리 — 폴더 행을 누르면 접기·펴기, 폴더 체크박스로 아래 파일 전체 선택, 하위 폴더가 하나뿐인 폴더는 `a/b/`처럼 한 줄로) / **목록**(전체 경로). 경로 필터를 쓰면 모두 펼침
 - 분석할 폴더 예: `apx3`. 테스트 소스에 apx3가 두 곳 있다: `WebContent/apx3/`(pm·qm 모듈끼리 같은 이름, `/apx3/...` 절대 include와 `../include` 상대 include)과 `WebContent/WEB-INF/jsp/apx3/`(`<jsp:include>`). 같은 이름 JSP가 `WebContent/pm/`에도 있고, 이름이 비슷한 `WebContent/apx30/`은 대상이 아니다
 - 스캔은 폴더 구조를 가정하지 않고 AS-IS 아래를 끝까지 내려가 이관 단위 확장자 파일을 모은다(LLM 없음)
@@ -219,11 +219,16 @@ TO-BE/.harness/                      ← 코드 작성 결과 (TO-BE는 BE·FE �
 
 ## BE·FE 작성 (2·3단계)
 
-코드 작성은 **BE 실행 → 사람 확인 → FE 실행**으로 나눈다.
-- BE: backend + BE 인계 문서(`.harness/screens/<JSP>/handoff.md`: API·타입·화면 동작·퍼블리싱 화면·TODO). JSP 분석은 여기서 한 번만 한다. 하네스가 인계 문서를 검사(이번 실행에서 썼는지, 섹션 `## 1.`~`## 5.`, TO-BE에 실제로 있는 경로 1개 이상) → 통과 못 하면 "검증 실패". 통과하면 BE 검증 명령 실행
-- 확인: 사람이 backend와 인계 문서를 보고(고칠 것은 문서 팝업에서 고침) 오른쪽 상세나 목록 아래의 "BE 확인". BE를 다시 실행하면 확인이 풀린다
-- FE: 서버가 BE 확인된 파일만 받는다. 인계 문서 내용이 `{{handoff}}`로 들어가고, backend는 읽기만. 끝나면 FE 검증 명령
-- 두 단계 모두 실행 후 바뀐 TO-BE 파일 목록을 로그에 남기고, 반대쪽 폴더(BE→`frontend/`, FE→`backend/`)를 바꿨으면 경고
+코드 작성은 **BE 묶음 → 사람 확인·API ID → TO-BE에 삽입 → FE 실행**으로 나눈다.
+- BE: TO-BE는 **읽기만** 한다(구조 분석: 패키지·응답 래퍼·Swagger·MyBatis·같은 도메인 파일). 결과는 콘솔의 묶음 폴더 `.profiles/<AS-IS별>/screens/<JSP>/be/bN/`에 만든다.
+  - `files/<TO-BE 상대 경로>`: Controller·Service·Mapper·Mapper XML·DTO. TO-BE에 이미 있는 파일은 메서드를 더한 완성본(삽입 때 덮어씀)
+  - `handoff.md`: BE 인계 문서(API·타입·화면 동작·퍼블리싱 화면·TODO) / `apis.json`: API 목록(`method, path, summary, controller, handler, request, response, asisUrl, sql, files`)
+  - `manifest.json`: 대상 TO-BE, 파일마다 새 파일/수정과 생성 때 TO-BE 원본 해시, 삽입 기록 / `backup/`: 삽입 때 덮어쓴 원본
+  - 하네스는 묶음 폴더에서 실행하고(claude 명령이면 `--add-dir <TO-BE>` 자동, 허용 도구 `Read,Glob,Grep,Edit,Write`), 끝나면 검사: TO-BE가 안 바뀌었는지, 묶음에 파일이 있는지, 인계 문서(섹션 `## 1.`~`## 5.`, TO-BE·묶음에 있는 경로 1개 이상), API 목록(배열, method·path·controller·handler, Controller 파일이 묶음이나 TO-BE에 있음). 통과 못 하면 "검증 실패"
+- 확인: 오른쪽 상세의 **묶음 확인** 팝업. API 하나가 아코디언 하나(메서드·경로·요약, 요청/응답 DTO, AS-IS URL, SQL, Controller 메서드 코드)이고 **API ID** 입력이 있다. 저장하면 묶음의 Controller 메서드에 Swagger `@Operation(operationId = "…")`로 들어간다(없으면 `@Operation`과 import를 더함, 비우면 뺌). 아래에 파일마다 새 파일은 코드, 수정은 지금 TO-BE와의 비교, 상태(넣을 수 있음·이미 같음·충돌)
+- 삽입: TO-BE 폴더를 고르고 **TO-BE에 삽입**. 충돌(새 파일인데 이미 있음, 생성 뒤 원본이 바뀜, 원본 없음)이 있으면 멈추고 "덮어쓰고 삽입"을 골라야 한다. 덮어쓴 원본은 `backup/`, 인계 문서는 `TO-BE/.harness/screens/<JSP>/handoff.md`로 복사, `migrated.json`에 삽입 기록. 검증 명령(BE 검증 명령 기본값)을 TO-BE에서 돌려 결과를 보여 준다. **삽입 되돌리기**는 삽입 뒤 사람이 고친 파일은 건드리지 않는다
+- FE: 서버가 BE 묶음을 삽입한 파일만 받는다. 인계 문서 내용이 `{{handoff}}`로 들어가고, backend는 읽기만. 끝나면 FE 검증 명령. 실행 후 바뀐 TO-BE 파일 목록을 로그에 남기고, `backend/`를 바꿨으면 경고
+- 묶음 이전 방식으로 BE를 TO-BE에 바로 쓴 파일은 예전처럼 "BE 확인 / 확인 취소"로 넘긴다
 
 **분석과 연결**: 작성 태스크마다 그 JSP 폴더의 가장 최근 `note-rN.md`가 `{{note}}`, 기준 구현이 `{{reference}}`, 그 JSP의 퍼블리싱 화면이 `{{screen}}`으로 들어간다(둘 다 실행 팝업에서 묻고 저장). 템플릿에 자리가 없는데 값이 있으면 프롬프트 끝에 붙인다. 실행 로그에 "분석 노트 포함: … (n자)" / "분석 노트: 없음 — 프로필만으로 이관합니다". 승인되지 않은 노트만으로도 작성은 허용(실행 팝업에서 경고).
 
@@ -325,8 +330,13 @@ claude -p … (하네스)                                ◀── 모델이 판
 | POST | `/api/scan` | AS-IS 스캔 |
 | GET·PUT | `/api/settings` | 콘솔 추가 환경변수 |
 | GET·POST | `/api/claude/llm` `/api/claude/test` | Claude Code가 쓰는 LLM, 실제 호출 테스트 |
-| GET·POST | `/api/jobs` | 작업 목록 / 이관 작업 시작 `{ phase: 'be'\|'fe', prompt, verify, files[], … }` (FE는 BE 확인된 파일만) |
-| POST | `/api/code/confirm` | `{ tobe, files[], on }` BE 확인 / 확인 취소 → `{ changed, skipped[] }` |
+| GET·POST | `/api/jobs` | 작업 목록 / 이관 작업 시작 `{ phase: 'be'\|'fe', prompt, verify, files[], … }` (BE는 묶음 폴더에, FE는 BE 묶음을 삽입한 파일만) |
+| POST | `/api/code/confirm` | `{ tobe, files[], on }` 묶음 이전 방식 BE 확인 / 확인 취소 → `{ changed, skipped[] }` |
+| GET | `/api/code/bundles?asis&file` | 그 JSP의 BE 묶음 목록(최근 것부터) |
+| GET | `/api/code/bundle?asis&file&id&tobe` | 묶음 상세: API마다 Controller 메서드 코드·API ID, 파일마다 묶음 내용·지금 TO-BE 내용·상태, 충돌 |
+| PUT | `/api/code/bundle/apiid` | `{ asis, file, id, ids[] }` API ID 저장 → Controller `@Operation(operationId)` |
+| POST | `/api/code/bundle/insert` | `{ asis, file, id, tobe, force?, verify? }` TO-BE에 삽입 → `{ ok, conflicts?, inserted, added, replaced, verify }` |
+| POST | `/api/code/bundle/undo` | `{ asis, file, id }` 삽입 되돌리기 → `{ restored, removed, skipped[] }` |
 | POST | `/api/analyze` | AS-IS 분석 작업 |
 | GET | `/api/profile` `/api/profile/fingerprint` | 프로필 상태, 지문 |
 | GET·POST | `/api/jobs/:id` `…/events`(SSE) `…/stop` `…/retry` `…/tasks/:tid/log` `…/tree` `…/file` | 작업 상세·실시간·중지·재시도(분석은 파일 태스크를 다시 돌리면 종합도)·로그·결과 파일 |

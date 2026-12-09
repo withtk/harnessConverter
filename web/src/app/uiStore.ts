@@ -5,7 +5,7 @@ import { storage } from '@/lib/storage';
  * 작업 단계 — 화면 맨 위 탭 하나로 고른다
  * - analyze: JSP 분석 (분석 노트 → 전체 구조 프로필 개정)
  * - be: 코드 작성 1단계 (backend + BE 인계 문서)
- * - fe: 코드 작성 2단계 (BE 확인된 파일의 frontend)
+ * - fe: 코드 작성 2단계 (BE 묶음을 삽입한 파일의 frontend)
  */
 export type Step = 'analyze' | 'be' | 'fe';
 export type SettingsTab = 'llm' | 'context' | 'harness' | 'prompt';

@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, shellCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
 import { citedPaths, estimateTokens, fingerprint, profilePaths, readProfile, registerAsis, validateHandoff, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { extractMethod, hashText, readOperationId, setOperationId } from './bundle.mjs';
 import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, readTobeMap, saveArchive, updateDesc, updateTobeMap } from './archive.mjs';
 
 // 이 파일은 server/ 아래에 있다. .runs/·.settings.json·web/dist·scripts/ 는 프로젝트 루트 기준
@@ -466,6 +467,8 @@ async function resolveRuleSources(sources) {
 // 프로필(승인된 것)은 지금처럼 콘솔 .profiles/<AS-IS별>/asis-profile.md, 이전 프로필은 그 옆 profile-history/rN.md
 const LEARN_MAX_FILES = 10;
 const LEARN_TOOLS = 'Read,Glob,Grep,Write';
+/** BE 단계: 묶음 폴더에만 쓴다(TO-BE·AS-IS는 읽기). 빌드는 삽입 뒤 하네스가 돌린다 */
+const BE_TOOLS = 'Read,Glob,Grep,Edit,Write';
 /** 분석 결과 폴더: 콘솔 .profiles/<AS-IS별>/ (screens/<JSP>/note-rN.md, rounds/rN/, 프로필과 같은 곳) */
 const analysisPaths = asis => {
   const root = profilePaths(asis).dir;
@@ -690,11 +693,11 @@ function snapshotDiff(a, b) {
 }
 
 /** 학습 태스크는 읽기 도구 + Write 만: --allowedTools 값을 바꾼다 (Claude Code 명령일 때) */
-function restrictTools(argv) {
+function restrictTools(argv, tools = LEARN_TOOLS) {
   let changed = false;
   const out = argv.map((a, i) => {
-    if (/^--allowed-?[Tt]ools=/.test(a)) { changed = true; return a.replace(/=.*$/, '=' + LEARN_TOOLS); }
-    if (i > 0 && /^--allowed-?[Tt]ools$/.test(argv[i - 1])) { changed = true; return LEARN_TOOLS; }
+    if (/^--allowed-?[Tt]ools=/.test(a)) { changed = true; return a.replace(/=.*$/, '=' + tools); }
+    if (i > 0 && /^--allowed-?[Tt]ools$/.test(argv[i - 1])) { changed = true; return tools; }
     return a;
   });
   return { argv: out, changed };
@@ -735,10 +738,10 @@ function updateCodeLog(tobe, fn) {
   return run;
 }
 /** 단계 완료. BE를 다시 하면 확인은 풀린다(사람이 새 결과를 다시 봐야 FE를 돌릴 수 있게) */
-const markPhase = (tobe, file, jobId, phase) => updateCodeLog(tobe, m => {
+const markPhase = (tobe, file, jobId, phase, bundle) => updateCodeLog(tobe, m => {
   const e = (m[posix(file)] ||= {});
-  e[phase] = { at: Date.now(), jobId };
-  if (phase === 'be') delete e.confirmed;
+  e[phase] = { at: Date.now(), jobId, ...(bundle && { bundle }) };
+  if (phase === 'be') { delete e.confirmed; delete e.inserted; }
 }).catch(() => {});
 /** BE 확인 / 확인 취소. BE 완료 기록이 있는 파일만. 반환: 바뀐 파일 수와 건너뛴 파일 */
 const confirmBe = (tobe, files, on) => updateCodeLog(tobe, m => {
@@ -751,9 +754,199 @@ const confirmBe = (tobe, files, on) => updateCodeLog(tobe, m => {
   }
   return { changed, skipped };
 });
+/* ---------- BE 묶음 (콘솔 .profiles/<AS-IS별>/screens/<JSP>/be/bN/) ----------
+   BE는 TO-BE에 쓰지 않고 묶음을 만든다 → 사람이 API마다 확인하고 API ID를 넣는다 → TO-BE에 삽입(충돌 검사·백업) → FE
+   files/<TO-BE 상대 경로>  Controller·Service·Mapper·XML·DTO (TO-BE에 이미 있던 파일은 메서드를 더한 완성본)
+   handoff.md · apis.json   BE 인계 문서 · API 목록(API ID 포함)
+   manifest.json            대상 TO-BE, 파일마다 새 파일/수정·생성 때 TO-BE 원본 해시, 삽입 기록
+   backup/<상대 경로>        삽입 때 덮어쓴 TO-BE 원본 (되돌리기용) */
+const bundleRoot = (asis, file) => path.join(inside(analysisPaths(asis).screens, screenRel(file)), 'be');
+function bundlePaths(asis, file, id) {
+  if (!/^b\d+$/.test(String(id))) throw new Error('묶음 번호가 잘못되었습니다');
+  const dir = path.join(bundleRoot(asis, file), id);
+  return { id, dir, files: path.join(dir, 'files'), handoff: path.join(dir, 'handoff.md'), apis: path.join(dir, 'apis.json'), manifest: path.join(dir, 'manifest.json'), backup: path.join(dir, 'backup') };
+}
+const readJsonOr = async (p, fallback) => JSON.parse(await fs.readFile(p, 'utf8').catch(() => 'null')) ?? fallback;
+const writeJson = (p, v) => fs.writeFile(p, JSON.stringify(v, null, 2));
+/** 폴더 아래 모든 파일의 상대 경로 (점 폴더 포함, 건너뛰는 것 없음) */
+async function listFilesRel(root, dir = root, out = []) {
+  for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) await listFilesRel(root, p, out); else if (e.isFile()) out.push(posix(path.relative(root, p)));
+  }
+  return out.sort();
+}
+async function listBundles(asis, file) {
+  const out = [];
+  for (const id of await fs.readdir(bundleRoot(asis, file)).catch(() => [])) {
+    if (!/^b\d+$/.test(id)) continue;
+    out.push(await readJsonOr(bundlePaths(asis, file, id).manifest, null) || { id, n: Number(id.slice(1)), status: 'running', files: [] });
+  }
+  return out.sort((a, b) => b.n - a.n);
+}
+async function newBundle(asis, file) {
+  const n = (await listBundles(asis, file)).reduce((m, b) => Math.max(m, b.n), 0) + 1;
+  const B = bundlePaths(asis, file, `b${n}`);
+  await fs.mkdir(B.files, { recursive: true });
+  return { ...B, n };
+}
+/** 묶음 파일 하나의 지금 상태: ok(그대로 넣으면 됨) · same(이미 같은 내용) · exists(새 파일인데 TO-BE에 다른 내용) · changed(생성 뒤 TO-BE 원본이 바뀜) · missing(고칠 원본이 없음) */
+function fileState(f, current) {
+  if (current != null && hashText(current) === f.hash) return 'same';
+  if (f.kind === 'add') return current == null ? 'ok' : 'exists';
+  if (current == null) return 'missing';
+  return hashText(current) === f.baseHash ? 'ok' : 'changed';
+}
+const CONFLICT = new Set(['exists', 'changed', 'missing']);
+/** 생성 뒤 manifest: files/ 를 훑어 새 파일·수정을 가르고 TO-BE 원본 해시를 남긴다 */
+async function writeBundleManifest(job, t, B, status) {
+  const c = job.config, files = [];
+  for (const rel of await listFilesRel(B.files)) {
+    const content = await fs.readFile(path.join(B.files, rel), 'utf8');
+    const cur = await fs.readFile(inside(c.tobe, rel), 'utf8').catch(() => null);
+    files.push({ rel, kind: cur == null ? 'add' : 'modify', hash: hashText(content), ...(cur != null && { baseHash: hashText(cur) }) });
+  }
+  const m = { id: B.id, n: B.n, file: posix(t.file), asis: c.asis, tobe: c.tobe, jobId: job.id, createdAt: Date.now(), status, files };
+  await writeJson(B.manifest, m);
+  return m;
+}
+/** 묶음 안 Controller 원문 (묶음에 없으면 TO-BE) */
+const controllerSource = async (B, tobe, rel) => rel ? (await fs.readFile(inside(B.files, rel), 'utf8').catch(() => null)) ?? (tobe ? await fs.readFile(inside(tobe, rel), 'utf8').catch(() => null) : null) : null;
+
+/** 확인 팝업용: API마다 Controller 메서드 코드·API ID, 파일마다 묶음 내용과 지금 TO-BE 내용·상태 */
+async function bundleDetail(asis, file, id, tobe) {
+  const B = bundlePaths(asis, file, id);
+  const m = await readJsonOr(B.manifest, null);
+  if (!m) throw new Error(`묶음이 없거나 아직 만드는 중입니다: ${id}`);
+  const target = tobe ? path.resolve(tobe) : m.tobe;
+  const files = [];
+  for (const f of m.files || []) {
+    const content = await fs.readFile(path.join(B.files, f.rel), 'utf8').catch(() => '');
+    const current = target ? await fs.readFile(inside(target, f.rel), 'utf8').catch(() => null) : null;
+    files.push({ ...f, content, current, state: fileState(f, current) });
+  }
+  const apis = [];
+  for (const [i, a] of (await readJsonOr(B.apis, [])).entries?.() ?? []) {
+    const src = await controllerSource(B, target, a?.controller);
+    apis.push({ ...a, index: i, code: src && a?.handler ? extractMethod(src, a.handler) : '', apiId: a?.apiId || (src && a?.handler ? readOperationId(src, a.handler) : '') });
+  }
+  const handoff = await exists(B.handoff);
+  return { ...m, target, files, apis, handoffRel: handoff ? posix(path.relative(analysisPaths(asis).root, B.handoff)) : null, conflicts: files.filter(f => CONFLICT.has(f.state)).map(f => ({ rel: f.rel, state: f.state })) };
+}
+
+/** API ID 저장: apis.json 에 남기고 묶음의 Controller @Operation(operationId) 에 넣는다 (삽입 전에만) */
+async function saveApiIds(asis, file, id, ids) {
+  const B = bundlePaths(asis, file, id);
+  const m = await readJsonOr(B.manifest, null);
+  if (!m) throw new Error(`묶음이 없습니다: ${id}`);
+  if (m.status === 'inserted') throw new Error('TO-BE에 삽입한 묶음입니다 — 되돌린 뒤 API ID를 바꾸세요');
+  const apis = await readJsonOr(B.apis, []);
+  if (!Array.isArray(apis) || !apis.length) throw new Error('API 목록(apis.json)이 없습니다');
+  const want = apis.map((_, i) => String(ids?.[i] ?? '').trim());
+  const dup = want.filter((v, i) => v && want.indexOf(v) !== i);
+  if (dup.length) throw new Error(`같은 API ID가 두 번 있습니다: ${[...new Set(dup)].join(', ')}`);
+  const results = [];
+  for (const [i, a] of apis.entries()) {
+    if (want[i]) a.apiId = want[i]; else delete a.apiId;
+    const p = a?.controller ? inside(B.files, a.controller) : null;
+    const src = p ? await fs.readFile(p, 'utf8').catch(() => null) : null;
+    if (src == null) { results.push({ index: i, how: 'no-controller' }); continue; }
+    const r = setOperationId(src, a.handler, want[i]);
+    if (r.changed) await fs.writeFile(p, r.src);
+    results.push({ index: i, how: r.how });
+  }
+  await writeJson(B.apis, apis);
+  // 바뀐 Controller 해시를 manifest 에 반영 (삽입 충돌 검사·되돌리기 기준)
+  for (const f of m.files || []) f.hash = hashText(await fs.readFile(path.join(B.files, f.rel), 'utf8').catch(() => ''));
+  await writeJson(B.manifest, m);
+  return { results, bundle: await bundleDetail(asis, file, id, m.tobe) };
+}
+
+/** 삽입 뒤 검증 명령 (TO-BE에서, 10분 제한). 출력은 끝 60줄 */
+function runShortCommand(cmd, cwd) {
+  return new Promise(resolve => {
+    const t0 = Date.now(), env = buildEnv();
+    let out = '', p;
+    try { p = spawnResolved(shellCommand(cmd, env), { cwd, env, detached: true }); }
+    catch (e) { return resolve({ cmd, code: -1, ms: 0, tail: e.message }); }
+    const add = d => { out += d; if (out.length > 400000) out = out.slice(-200000); };
+    p.stdout.on('data', add); p.stderr.on('data', add);
+    const timer = setTimeout(() => { add('\n(10분 초과 — 종료)'); killTree(p); }, 10 * 60000);
+    let done = false;
+    const finish = code => { if (done) return; done = true; clearTimeout(timer); resolve({ cmd, code, ms: Date.now() - t0, tail: out.split(/\r?\n/).slice(-60).join('\n') }); };
+    p.on('error', e => { add(e.message); finish(-1); });
+    p.on('close', code => finish(code ?? -1));
+    p.stdin?.end();
+  });
+}
+
+/** TO-BE에 삽입: 충돌이 있으면(force 가 아니면) 멈춘다. 덮어쓸 원본은 backup/ 에, BE 인계 문서는 TO-BE/.harness/screens/<JSP>/handoff.md 로 */
+async function insertBundle(asis, file, id, tobe, { force = false, verify = '' } = {}) {
+  if (!tobe) throw new Error('삽입할 TO-BE 경로를 입력하세요');
+  const target = path.resolve(tobe);
+  if (!(await fs.stat(target).catch(() => null))?.isDirectory()) throw new Error(`TO-BE 폴더가 없습니다: ${target}`);
+  if (target === path.resolve(asis)) throw new Error('TO-BE는 AS-IS와 달라야 합니다');
+  if ([...jobs.values()].some(j => j.status === 'running' && j.config.tobe === target)) throw new Error('이 TO-BE에서 실행 중인 작업이 끝난 뒤 삽입하세요');
+  const B = bundlePaths(asis, file, id);
+  const m = await readJsonOr(B.manifest, null);
+  if (!m) throw new Error(`묶음이 없습니다: ${id}`);
+  if (m.status !== 'ready') throw new Error(m.status === 'inserted' ? '이미 삽입한 묶음입니다' : `삽입할 수 없는 묶음입니다 (${m.status})`);
+  const d = await bundleDetail(asis, file, id, target);
+  if (d.conflicts.length && !force) return { ok: false, conflicts: d.conflicts };
+  const items = d.files.map(f => ({ rel: f.rel, src: path.join(B.files, f.rel) }));
+  if (await exists(B.handoff)) items.push({ rel: screenDocRel(file, 'handoff.md'), src: B.handoff });
+  await fs.rm(B.backup, { recursive: true, force: true });
+  const done = [];
+  for (const it of items) {
+    const dst = inside(target, it.rel);
+    const cur = await fs.readFile(dst).catch(() => null);
+    if (cur) { const bk = inside(B.backup, it.rel); await fs.mkdir(path.dirname(bk), { recursive: true }); await fs.writeFile(bk, cur); }
+    const content = await fs.readFile(it.src);
+    await fs.mkdir(path.dirname(dst), { recursive: true });
+    await fs.writeFile(dst, content);
+    done.push({ rel: it.rel, existed: !!cur, hash: hashText(content.toString('utf8')) });
+  }
+  // 같은 JSP의 예전 삽입 묶음은 되돌리기 대상에서 뺀다 (그 백업은 이번 삽입 전 상태가 아니므로)
+  for (const o of await listBundles(asis, file)) if (o.id !== id && o.status === 'inserted') { o.status = 'replaced'; await writeJson(bundlePaths(asis, file, o.id).manifest, o); }
+  Object.assign(m, { status: 'inserted', inserted: { at: Date.now(), tobe: target, force: !!force, items: done } });
+  delete m.undone;
+  await writeJson(B.manifest, m);
+  await updateCodeLog(target, log => { const e = (log[posix(file)] ||= {}); e.confirmed = Date.now(); e.inserted = { bundle: id, at: Date.now() }; });
+  // 묶음이 남긴 아카이브 TO-BE 대응을 이 TO-BE 기록에 합친다 (다음 화면이 재사용하도록)
+  const ao = await readJsonOut(path.join(B.dir, 'archive-out.json'));
+  const archive = Array.isArray(ao.data) && ao.data.length ? await loadArchive(path.resolve(asis)).catch(() => null) : null;
+  if (archive) {
+    const ok = ao.data.map(e => ({ key: String(e?.key || ''), tobe: String(e?.tobe || '').trim().slice(0, 500), where: String(e?.where || '').slice(0, 300) })).filter(e => e.key && e.tobe && hasItem(archive, e.key));
+    if (ok.length) await updateTobeMap(target, m2 => { for (const e of ok) if (m2[e.key]?.tobe !== e.tobe) m2[e.key] = { tobe: e.tobe, where: e.where, file: posix(file), phase: 'be', bundle: id, at: Date.now() }; });
+  }
+  const v = String(verify || '').trim() ? await runShortCommand(String(verify).trim(), target) : null;
+  return { ok: true, inserted: done.length, added: done.filter(x => !x.existed).length, replaced: done.filter(x => x.existed).length, verify: v };
+}
+
+/** 되돌리기: 삽입 뒤 사람이 고친 파일은 건드리지 않고 알려 준다 */
+async function undoBundle(asis, file, id) {
+  const B = bundlePaths(asis, file, id);
+  const m = await readJsonOr(B.manifest, null);
+  if (m?.status !== 'inserted' || !m.inserted) throw new Error('삽입한 묶음만 되돌릴 수 있습니다');
+  const target = m.inserted.tobe, skipped = [];
+  let restored = 0, removed = 0;
+  for (const it of m.inserted.items) {
+    const dst = inside(target, it.rel);
+    const cur = await fs.readFile(dst, 'utf8').catch(() => null);
+    if (cur != null && hashText(cur) !== it.hash) { skipped.push(it.rel); continue; }
+    if (it.existed) { await fs.writeFile(dst, await fs.readFile(inside(B.backup, it.rel))); restored++; }
+    else { await fs.rm(dst, { force: true }); removed++; }
+  }
+  Object.assign(m, { status: 'ready', undone: { at: Date.now(), tobe: target, skipped } });
+  delete m.inserted;
+  await writeJson(B.manifest, m);
+  await updateCodeLog(target, log => { const e = log[posix(file)]; if (e) { delete e.confirmed; delete e.inserted; } });
+  return { restored, removed, skipped };
+}
+
 /** 화면용: 파일 → { be, confirmed, fe, legacy } (시각만) */
 const codeStatus = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, {
-  ...(v.be && { be: v.be.at }), ...(v.confirmed && { confirmed: v.confirmed }), ...(v.fe && { fe: v.fe.at }), ...(v.legacy && { legacy: v.legacy.at }),
+  ...(v.be && { be: v.be.at }), ...(v.be?.bundle && { bundle: v.be.bundle }), ...(v.inserted && { inserted: v.inserted.bundle }), ...(v.confirmed && { confirmed: v.confirmed }), ...(v.fe && { fe: v.fe.at }), ...(v.legacy && { legacy: v.legacy.at }),
 }]));
 
 /** 파일별 분석 상태(콘솔 .profiles/<AS-IS별>) + 코드 작성 단계(TO-BE/.harness, TO-BE가 없으면 빈 값) */
@@ -910,7 +1103,7 @@ async function runTask(job, t) {
   const vars = { asis: c.asis, tobe: c.tobe, file: t.file, fileAbs: path.join(c.asis, t.file), name: path.basename(t.file).replace(/\.[^.]+$/, ''), rules: [String(c.rules || '').trim(), job.rulesText || ''].filter(Boolean).join('\n\n'), context: [c.context || '', scopeNote(c.scanDirs)].filter(Boolean).join('\n\n'), profile: job.profileText || '', harness: DIR, role: learn ? t.role : c.kind,
     // 모드마다 쓰지 않는 치환자도 빈 값으로 알고 있게 (알 수 없는 치환자 경고는 진짜 오타에만)
     note: '', reference: '', screen: '', notePath: '', notes: '', proposedPath: '', summaryPath: '', profilePath: '', fingerprint: '',
-    phase: c.phase || '', handoffPath: '', handoff: '', archive: '', archiveOutPath: '', archiveDescPath: '' };
+    phase: c.phase || '', handoffPath: '', handoff: '', archive: '', archiveOutPath: '', archiveDescPath: '', bundleDir: '', apisPath: '' };
   const migrate = c.kind === 'migrate';
   if (migrate) logLine(job, t, 'sys', c.phase === 'fe' ? '코드 작성 FE 단계: 확인된 backend + BE 인계 문서로 frontend 작성' : '코드 작성 BE 단계: backend + BE 인계 문서 작성 (frontend는 확인 후 FE 단계에서)');
   logLine(job, t, 'sys', `LLM: ${c.llm}`);
@@ -961,6 +1154,9 @@ async function runTask(job, t) {
       }
       // BE 템플릿에 인계 문서 경로가 없으면 형식 검사에서 떨어지므로 쓸 곳을 알려 준다
       if (c.phase !== 'fe' && !uses('handoffPath')) vars.prompt = `${vars.prompt}\n\n# BE 인계 문서\n이 경로에 쓴다(섹션 ## 1. API / ## 2. 타입 / ## 3. 화면 동작 / ## 4. 퍼블리싱 화면 / ## 5. TODO·미확인): ${vars.handoffPath}`;
+      // 예전 BE 템플릿(묶음 이전)이면 묶음 폴더·API 목록 안내를 붙인다
+      if (c.phase !== 'fe' && !uses('bundleDir')) vars.prompt = `${vars.prompt}\n\n# BE 묶음 (중요)\nTO-BE에는 쓰지 않는다(읽기만). Controller·Service·Mapper·Mapper XML·DTO는 이 폴더에 TO-BE 루트 기준 같은 상대 경로로 쓴다. TO-BE에 이미 있는 파일에 메서드를 더할 때는 그 파일 전체에 메서드를 더한 완성본을 같은 경로로 쓴다: ${vars.bundleDir}`;
+      if (c.phase !== 'fe' && !uses('apisPath')) vars.prompt = `${vars.prompt}\n\n# API 목록\n이 파일에 JSON 배열로 쓴다 — [{"method","path","summary","controller","handler","request","response","asisUrl","sql","files"}] (controller·files 는 TO-BE 상대 경로, handler 는 Controller 메서드 이름, 인계 문서 1번과 같은 순서): ${vars.apisPath}`;
     }
 
     // 프롬프트 크기: 길이로 막지 않고 알려만 준다. 로컬·프록시 LLM이면 컨텍스트가 모자랄 수 있다고 경고
@@ -969,6 +1165,7 @@ async function runTask(job, t) {
     logLine(job, t, 'sys', `프롬프트: ${sent.length.toLocaleString()}자 · 약 ${tokens.toLocaleString()}토큰 (컨텍스트·규칙·프로필·아카이브 포함, Claude Code 자체 시스템 프롬프트·도구 정의 제외)`);
     if (c.llmLocal && tokens > LOCAL_PROMPT_WARN) logLine(job, t, 'sys', `⚠ 로컬·프록시 LLM: 프롬프트가 약 ${tokens.toLocaleString()}토큰입니다. Claude Code 자체가 시스템 프롬프트·도구 정의로 수만 토큰을 더 쓰므로, 모델 컨텍스트가 64k 이하면 모자랄 수 있습니다 (모델 컨텍스트 길이를 늘리거나 규칙 파일을 나누세요)`);
     let argv = tokenize(c.command).map(a => fill(a, vars, unknown));
+    const claudeCmd = isClaudeName(path.basename(argv[0] || ''));
     // 명령이 그냥 'claude' 로 시작하면 설정의 claude 경로로 바꾼다 (경로를 직접 적은 명령은 그대로)
     if (settings.claudePath && isClaudeName(argv[0] || '')) {
       argv[0] = settings.claudePath;
@@ -981,8 +1178,14 @@ async function runTask(job, t) {
       snap = await tobeSnapshot(c.asis);
     }
     if (migrate) snap = await tobeSnapshot(c.tobe);
+    if (codeOut?.bundle) {
+      // BE: 묶음 폴더에서 실행해 그 안에만 쓰게 한다. TO-BE는 --add-dir 로 읽기(바뀌면 실패), 빌드는 삽입 뒤
+      const r = restrictTools(argv, BE_TOOLS); argv = r.argv;
+      if (r.changed) logLine(job, t, 'sys', `BE 태스크: 허용 도구를 ${BE_TOOLS} 로 제한 (빌드는 TO-BE에 삽입한 뒤)`);
+      if (claudeCmd && !argv.some((a, i) => /^--add-dir$/.test(argv[i - 1] || '') && path.resolve(a) === c.tobe)) argv.push('--add-dir', c.tobe);
+    }
     // 분석은 콘솔의 프로필 폴더에서 실행: 하네스가 자기 작업 폴더 안에 프로필을 쓰고, AS-IS는 명령의 --add-dir 등으로 읽는다
-    const cwd = runCwd(c);
+    const cwd = codeOut?.bundle ? codeOut.bundle.dir : runCwd(c);
     let input = c.stdin ? vars.prompt : null;
     let run = resolveCommand(argv, job.env, cwd);
     if (IS_WIN) {
@@ -1000,10 +1203,11 @@ async function runTask(job, t) {
     if (!t.stopped && t.exitCode === 0 && analyze) t.verifyCode = await checkProfile(job, t);
     else if (!t.stopped && t.exitCode === 0 && learn) t.verifyCode = await checkLearnTask(job, t, learnOut, snap);
     if (!t.stopped && t.exitCode === 0 && migrate) {
-      await reportCodeChanges(job, t, snap);
-      if (c.phase !== 'fe') t.verifyCode = await checkHandoff(job, t, codeOut);
+      if (codeOut?.bundle) t.verifyCode = await checkBundle(job, t, codeOut, snap);
+      else await reportCodeChanges(job, t, snap);
     }
-    if (!t.stopped && t.exitCode === 0 && !analyze && !learn && !t.verifyCode && c.verify?.trim()) {
+    // 검증 명령: FE는 실행 뒤 TO-BE에서, BE는 묶음을 TO-BE에 삽입할 때
+    if (!t.stopped && t.exitCode === 0 && migrate && !codeOut?.bundle && !t.verifyCode && c.verify?.trim()) {
       const cmd = fill(c.verify, vars);
       logLine(job, t, 'sys', `검증: ${cmd}`);
       t.verifyCode = await runProc(job, t, shellCommand(cmd, job.env), c.tobe, null, c.timeoutMin);
@@ -1015,10 +1219,15 @@ async function runTask(job, t) {
   t.status = t.stopped ? 'stopped' : t.exitCode !== 0 ? 'failed' : t.verifyCode !== null && t.verifyCode !== 0 ? 'verify-failed' : 'done';
   t.endedAt = Date.now();
   if (learn && t.role === 'file') await recordNote(job, t, learnOut);
-  if (migrate && t.status === 'done' && arch?.outPath) await recordArchiveTobe(job, t, arch);
+  // 아카이브 TO-BE 대응: FE는 지금, BE 묶음은 TO-BE에 삽입할 때 합친다
+  if (migrate && t.status === 'done' && arch?.outPath && !codeOut?.bundle) await recordArchiveTobe(job, t, arch);
+  if (codeOut?.bundle) {
+    const m = await writeBundleManifest(job, t, codeOut.bundle, t.status === 'done' ? 'ready' : t.status).catch(e => (logLine(job, t, 'err', `묶음 기록 실패: ${e.message}`), null));
+    if (m && t.status === 'done') logLine(job, t, 'sys', `BE 묶음 ${m.id}: 파일 ${m.files.length}개 (새 파일 ${m.files.filter(f => f.kind === 'add').length} · TO-BE 수정 ${m.files.filter(f => f.kind === 'modify').length})`);
+  }
   if (migrate && t.status === 'done') {
-    await markPhase(c.tobe, t.file, job.id, c.phase);
-    logLine(job, t, 'sys', c.phase === 'fe' ? '✔ FE 완료로 기록' : '✔ BE 완료로 기록 — 인계 문서와 backend를 확인하고 "BE 확인"을 누르면 FE를 실행할 수 있습니다');
+    await markPhase(c.tobe, t.file, job.id, c.phase, codeOut?.bundle?.id);
+    logLine(job, t, 'sys', c.phase === 'fe' ? '✔ FE 완료로 기록' : '✔ BE 묶음 완료 — "묶음 확인"에서 API마다 확인하고 API ID를 넣은 뒤 TO-BE에 삽입하면 FE를 실행할 수 있습니다');
   }
   logLine(job, t, 'sys', `종료: ${t.status} (exit ${t.exitCode}${t.verifyCode !== null ? `, 검증 ${t.verifyCode}` : ''}, ${((t.endedAt - t.startedAt) / 1000).toFixed(1)}s)`);
   t.ws.end(); t.ws = null;
@@ -1069,7 +1278,7 @@ async function prepareArchive(job, t, vars, learnOut) {
   if (!md.count) { logLine(job, t, 'sys', '아카이브: 이 화면이 쓰는 공통 항목을 찾지 못함'); return null; }
   logLine(job, t, 'sys', `아카이브: 이 화면이 쓰는 항목 ${md.count}개 포함 (${md.text.length}자${md.reuse ? ` · TO-BE에 이미 있는 것 ${md.reuse}개` : ''})`);
   if (c.kind !== 'migrate') return { count: md.count };
-  const outPath = inside(c.tobe, archiveOutRel(t.file));
+  const outPath = t.bundle ? path.join(t.bundle.dir, 'archive-out.json') : inside(c.tobe, archiveOutRel(t.file));
   await fs.mkdir(path.dirname(outPath), { recursive: true });
   await fs.rm(outPath, { force: true });
   vars.archiveOutPath = outPath;
@@ -1140,18 +1349,54 @@ async function prepareMigrateTask(job, t, vars) {
   logLine(job, t, 'sys', vars.note ? `분석 노트 포함: ${path.relative(DIR, notePathOf(c.asis, t.file, noteRound))} (${vars.note.length}자)` : '분석 노트: 없음 — 프로필만으로 이관합니다');
   if (vars.reference) logLine(job, t, 'sys', `기준 구현: ${vars.reference.split(/\r?\n/).filter(Boolean).length}줄`);
   logLine(job, t, 'sys', vars.screen ? `화면 매핑: ${vars.screen.replace(/\n/g, ' / ')}` : '화면 매핑: 없음 — 규칙대로 퍼블리싱 화면을 찾습니다');
-  const hp = handoffPath(c.tobe, t.file), shown = screenDocRel(t.file, 'handoff.md');
-  vars.handoffPath = hp;
-  const before = await fs.stat(hp).catch(() => null);
+  t.bundle = null;
   if (c.phase === 'fe') {
-    vars.handoff = before ? await fs.readFile(hp, 'utf8') : '';
-    if (!vars.handoff.trim()) throw new Error(`BE 인계 문서가 없습니다: ${shown} — BE를 먼저 실행하세요`);
+    // FE: TO-BE에 삽입된 인계 문서 (삽입할 때 묶음에서 복사된 것)
+    const hp = handoffPath(c.tobe, t.file), shown = screenDocRel(t.file, 'handoff.md');
+    vars.handoffPath = hp;
+    vars.handoff = await fs.readFile(hp, 'utf8').catch(() => '');
+    if (!vars.handoff.trim()) throw new Error(`BE 인계 문서가 없습니다: ${shown} — BE 묶음을 TO-BE에 삽입하세요`);
     logLine(job, t, 'sys', `BE 인계 문서 포함: ${shown} (${vars.handoff.length}자)`);
-  } else {
-    await fs.mkdir(path.dirname(hp), { recursive: true });
-    logLine(job, t, 'sys', `BE 인계 문서 쓸 곳: ${shown}${before ? ' (이전 것이 있음 — 이번 실행이 새로 써야 통과)' : ''}`);
+    return { handoffPath: hp, shown };
   }
-  return { handoffPath: hp, shown, before: before?.mtimeMs ?? null };
+  // BE: 새 묶음 폴더. TO-BE는 읽기만
+  const B = await newBundle(c.asis, t.file);
+  t.bundle = B;
+  Object.assign(vars, { bundleDir: B.files, handoffPath: B.handoff, apisPath: B.apis });
+  logLine(job, t, 'sys', `BE 묶음 ${B.id}: ${path.relative(DIR, B.dir)} — TO-BE(${c.tobe})는 읽기만 합니다`);
+  return { bundle: B, handoffPath: B.handoff, apisPath: B.apis, shown: `${B.id}/handoff.md` };
+}
+
+/** BE 묶음 검사: TO-BE 안 바뀜 · 묶음에 파일 있음 · 인계 문서 · API 목록. 0이면 통과 */
+async function checkBundle(job, t, out, snap) {
+  const c = job.config, B = out.bundle;
+  let bad = false;
+  if (snap) {
+    const changed = snapshotDiff(snap, await tobeSnapshot(c.tobe));
+    if (changed.length) { bad = true; logLine(job, t, 'err', `✗ BE 태스크가 TO-BE 파일을 바꿨습니다 (${changed.length}개): ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ' …' : ''} — BE는 묶음 폴더에만 써야 합니다`); }
+  }
+  const files = await listFilesRel(B.files);
+  if (!files.length) { bad = true; logLine(job, t, 'err', `✗ 묶음에 코드 파일이 없습니다: ${path.relative(DIR, B.files)}`); }
+  else logLine(job, t, 'sys', `묶음 파일 ${files.length}개: ${files.slice(0, 10).join(', ')}${files.length > 10 ? ' …' : ''}`);
+  if (await checkHandoff(job, t, out)) bad = true;
+  // API 목록
+  const r = await readJsonOut(B.apis);
+  if (r.missing || r.error || !Array.isArray(r.data) || !r.data.length) {
+    bad = true; logLine(job, t, 'err', `✗ API 목록이 없거나 형식이 틀렸습니다 (${r.missing ? '파일 없음' : r.error || '비어 있거나 배열이 아님'}): ${B.id}/apis.json`);
+  } else {
+    let ok = 0;
+    for (const [i, a] of r.data.entries()) {
+      const miss = ['method', 'path', 'controller', 'handler'].filter(k => !String(a?.[k] ?? '').trim());
+      if (miss.length) { bad = true; logLine(job, t, 'err', `✗ API ${i + 1}: ${miss.join('·')} 없음`); continue; }
+      const src = await controllerSource(B, c.tobe, a.controller);
+      if (src == null) { bad = true; logLine(job, t, 'err', `✗ API ${i + 1} ${a.method} ${a.path}: Controller 파일이 묶음·TO-BE 어디에도 없습니다: ${a.controller}`); continue; }
+      if (!extractMethod(src, a.handler)) logLine(job, t, 'sys', `⚠ API ${i + 1} ${a.method} ${a.path}: ${a.controller} 에서 메서드 ${a.handler} 를 찾지 못했습니다 (API ID를 넣을 수 없음)`);
+      ok++;
+    }
+    logLine(job, t, 'sys', `API 목록: ${r.data.length}개 (형식 통과 ${ok}개)`);
+  }
+  if (!bad) logLine(job, t, 'sys', `✔ BE 묶음 통과: ${B.id}`);
+  return bad ? 1 : 0;
 }
 
 /** BE 단계: 인계 문서가 이번 실행에서 쓰였고 형식·근거 경로가 맞는지. 0이면 통과 */
@@ -1159,8 +1404,7 @@ async function checkHandoff(job, t, out) {
   const c = job.config;
   const st = await fs.stat(out.handoffPath).catch(() => null);
   if (!st) { logLine(job, t, 'err', `✗ BE 인계 문서가 만들어지지 않았습니다: ${out.shown}`); return 1; }
-  if (out.before != null && st.mtimeMs <= out.before) { logLine(job, t, 'err', `✗ BE 인계 문서가 이번 실행에서 바뀌지 않았습니다: ${out.shown}`); return 1; }
-  const v = await validateHandoff(await fs.readFile(out.handoffPath, 'utf8'), c.asis, c.tobe);
+  const v = await validateHandoff(await fs.readFile(out.handoffPath, 'utf8'), c.asis, out.bundle ? [c.tobe, out.bundle.files] : c.tobe);
   logLine(job, t, 'sys', `인계 문서 검증: ${v.chars}자 · 근거 경로 ${v.found}/${v.cited}개 확인 (TO-BE ${v.tobeFound ?? 0}개)`);
   v.errors.forEach(e => logLine(job, t, 'err', `✗ ${e}`));
   v.warnings.forEach(w => logLine(job, t, 'sys', `⚠ ${w}`));
@@ -1320,10 +1564,10 @@ async function createJob(body) {
   if (c.phase === 'fe') {
     const log = await readCodeLog(c.tobe);
     const notReady = files.filter(f => !log[posix(f)]?.confirmed);
-    if (notReady.length) throw new Error(`FE는 "BE 확인"된 파일만 실행할 수 있습니다. 확인 안 된 파일 ${notReady.length}개: ${notReady.slice(0, 5).join(', ')}${notReady.length > 5 ? ' …' : ''}`);
+    if (notReady.length) throw new Error(`FE는 BE 묶음을 TO-BE에 삽입한 파일만 실행할 수 있습니다. 삽입 안 된 파일 ${notReady.length}개: ${notReady.slice(0, 5).join(', ')}${notReady.length > 5 ? ' …' : ''}`);
   }
   // 결과 파일 탭이 보는 폴더: 이관은 TO-BE, 분석(전체 구조·JSP)은 콘솔의 AS-IS별 폴더
-  c.outDir = analyze || learn ? analysisPaths(c.asis).root : c.tobe;
+  c.outDir = analyze || learn ? analysisPaths(c.asis).root : c.phase === 'be' ? analysisPaths(c.asis).screens : c.tobe;
   if (!analyze) { await migrateOldLayout(c.tobe); await moveAnalysis(c.asis, c.tobe); }
   if (analyze || learn) await registerAsis(c.asis); // .profiles/index.json 에 AS-IS → 폴더 기록
   await fs.mkdir(c.outDir, { recursive: true });
@@ -1564,6 +1808,19 @@ async function route(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/jobs') return createJob({ ...(await readBody(req)), kind: 'migrate' });
   if (req.method === 'POST' && url.pathname === '/api/analyze') return createJob({ ...(await readBody(req)), kind: 'analyze' });
   // 코드 작성: BE 확인 / 확인 취소 (FE 실행 허용)
+  // BE 묶음: 목록 · 상세 · API ID 저장 · TO-BE에 삽입 · 되돌리기
+  if (url.pathname.startsWith('/api/code/bundle')) {
+    const b = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readBody(req);
+    if (!b.asis) throw new Error('AS-IS 경로를 입력하세요');
+    if (!b.file) throw new Error('JSP를 고르세요');
+    const asis = path.resolve(String(b.asis)), file = posix(String(b.file));
+    inside(asis, file);
+    if (req.method === 'GET' && url.pathname === '/api/code/bundles') return listBundles(asis, file);
+    if (req.method === 'GET' && url.pathname === '/api/code/bundle') return bundleDetail(asis, file, String(b.id), String(b.tobe || ''));
+    if (req.method === 'PUT' && url.pathname === '/api/code/bundle/apiid') return saveApiIds(asis, file, String(b.id), Array.isArray(b.ids) ? b.ids : []);
+    if (req.method === 'POST' && url.pathname === '/api/code/bundle/insert') return insertBundle(asis, file, String(b.id), String(b.tobe || ''), { force: !!b.force, verify: String(b.verify || '') });
+    if (req.method === 'POST' && url.pathname === '/api/code/bundle/undo') return undoBundle(asis, file, String(b.id));
+  }
   if (req.method === 'POST' && url.pathname === '/api/code/confirm') {
     const b = await readBody(req);
     if (!b.tobe) throw new Error('TO-BE 경로를 입력하세요');

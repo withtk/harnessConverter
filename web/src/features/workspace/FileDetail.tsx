@@ -8,7 +8,8 @@ import { screenOf, useConfigStore, withScreen } from '../config/configStore';
 import { openDoc } from '../doc/docStore';
 import { useJobRunning } from '../job';
 import { useLearnStore } from '../learn/learnStore';
-import { asisDoc, codeStage, handoffDoc, noteDoc, STAGE_BADGE } from '../scan/codeStage';
+import { asisDoc, codeStage, handoffDoc, legacyBe, noteDoc, STAGE_BADGE } from '../scan/codeStage';
+import { openBundle } from '../bundle/bundleStore';
 import { startStep } from '../scan/FilesPanel';
 import { useScanStore } from '../scan/scanStore';
 import classes from './workspace.module.css';
@@ -141,24 +142,26 @@ export function FileDetail() {
           title="2. BE 작성"
           actions={
             <>
-              {stage !== 'none' && stage !== 'legacy' && <Button size="xs" variant="default" onClick={() => openDoc(handoffDoc(rel))}>인계 문서</Button>}
-              {stage === 'be' && <Button size="xs" color="teal" variant="light" onClick={() => void confirmBe([rel], true)}>BE 확인</Button>}
-              {stage === 'confirmed' && <Button size="xs" variant="subtle" color="gray" onClick={() => void confirmBe([rel], false)}>확인 취소</Button>}
+              {code?.bundle && <Button size="xs" color="teal" variant={stage === 'be' ? 'filled' : 'light'} onClick={() => openBundle(rel)}>묶음 확인</Button>}
+              {stage === 'confirmed' && <Button size="xs" variant="default" onClick={() => openDoc(handoffDoc(rel))}>인계 문서</Button>}
+              {/* 묶음 이전 방식으로 TO-BE에 바로 쓴 BE */}
+              {legacyBe(code) && stage === 'be' && <Button size="xs" color="teal" variant="light" onClick={() => void confirmBe([rel], true)}>BE 확인</Button>}
+              {legacyBe(code) && stage === 'confirmed' && <Button size="xs" variant="subtle" color="gray" onClick={() => void confirmBe([rel], false)}>확인 취소</Button>}
               {step === 'be' && runOne(stage === 'none' ? '이 JSP BE 실행' : 'BE 다시')}
             </>
           }
         >
           {stage === 'none' ? 'backend와 BE 인계 문서를 아직 쓰지 않았습니다'
-            : stage === 'be' ? '완료 — 인계 문서와 backend를 보고 "BE 확인"을 누르면 FE를 실행할 수 있습니다'
+            : stage === 'be' ? (legacyBe(code) ? '완료 — 인계 문서와 backend를 보고 "BE 확인"을 누르면 FE를 실행할 수 있습니다' : `묶음 ${code?.bundle?.toUpperCase()} 완료 — "묶음 확인"에서 API마다 보고 API ID를 넣은 뒤 TO-BE에 삽입하세요`)
               : stage === 'legacy' ? '단계를 나누기 전에 한 번에 이관했습니다'
-                : '완료 · 확인됨'}
+                : code?.inserted ? `묶음 ${code.inserted.toUpperCase()}을 TO-BE에 삽입함` : '완료 · 확인됨'}
         </Item>
 
         <Item
           title="3. FE 작성"
           actions={step === 'fe' ? runOne(stage === 'fe' ? 'FE 다시' : '이 JSP FE 실행', stage !== 'confirmed' && stage !== 'fe') : undefined}
         >
-          {stage === 'fe' ? '완료' : stage === 'confirmed' ? 'BE 확인됨 — FE를 실행할 수 있습니다' : 'BE 확인 뒤에 실행할 수 있습니다'}
+          {stage === 'fe' ? '완료' : stage === 'confirmed' ? 'BE가 TO-BE에 들어감 — FE를 실행할 수 있습니다' : 'BE 묶음을 TO-BE에 삽입한 뒤에 실행할 수 있습니다'}
         </Item>
 
         <Item title="퍼블리싱 화면" actions={<Button size="xs" variant="default" onClick={() => setScreenOpen(true)}>{screen ? '바꾸기' : '지정'}</Button>}>

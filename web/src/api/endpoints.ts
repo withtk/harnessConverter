@@ -1,6 +1,6 @@
 import { eventSourceUrl, request } from './client';
 import type {
-  ArchiveDesc, ArchiveView,
+  ArchiveDesc, ArchiveView, BundleDetail, BundleInsertResult, BundleSummary,
   DocContent, DocRef, LearnInput, LearnRound, LearnStatus, MergeInput, RoundDetail,
   HelpAnswer, HelpAskInput,
   ClaudeLlmInfo, ClaudeTestResult, EstimateResult, JobKind, ConsoleSettings, AnalyzeInput, CreateJobInput, DirListing, FileContent,
@@ -32,9 +32,19 @@ export const harnessApi = {
   createJob: (input: CreateJobInput) => request<JobMeta>('/api/jobs', input),
   /** AS-IS 분석: 지문 추출 → 하네스가 프로필 작성 → 서버가 검증 */
   analyze: (input: AnalyzeInput) => request<JobMeta>('/api/analyze', input),
-  /** 코드 작성: BE 확인 / 확인 취소 — 확인된 파일만 FE 를 실행할 수 있다 */
+  /** 묶음 이전 방식 BE: 확인 / 확인 취소 (묶음은 insertBundle) — 확인·삽입된 파일만 FE 를 실행할 수 있다 */
   confirmBe: (tobe: string, files: string[], on: boolean) =>
     request<{ changed: number; skipped: string[] }>('/api/code/confirm', { tobe, files, on }),
+  /** BE 묶음: 목록 · 상세(tobe: 비교할 TO-BE) · API ID 저장 · TO-BE에 삽입 · 되돌리기 */
+  bundles: (asis: string, file: string) => request<BundleSummary[]>(`/api/code/bundles?asis=${q(asis)}&file=${q(file)}`),
+  bundle: (asis: string, file: string, id: string, tobe: string) =>
+    request<BundleDetail>(`/api/code/bundle?asis=${q(asis)}&file=${q(file)}&id=${q(id)}&tobe=${q(tobe)}`),
+  saveApiIds: (asis: string, file: string, id: string, ids: string[]) =>
+    request<{ results: { index: number; how: string }[]; bundle: BundleDetail }>('/api/code/bundle/apiid', { asis, file, id, ids }, 'PUT'),
+  insertBundle: (p: { asis: string; file: string; id: string; tobe: string; force?: boolean; verify?: string }) =>
+    request<BundleInsertResult>('/api/code/bundle/insert', p),
+  undoBundle: (asis: string, file: string, id: string) =>
+    request<{ restored: number; removed: number; skipped: string[] }>('/api/code/bundle/undo', { asis, file, id }),
   profile: (asis: string, tobe: string) => request<ProfileInfo>(`/api/profile?asis=${q(asis)}&tobe=${q(tobe)}`),
   fingerprint: (asis: string) => request<{ content: string }>(`/api/profile/fingerprint?asis=${q(asis)}`).then(r => r.content),
   stopJob: (id: string) => request<{ ok: true }>(`${job(id)}/stop`, {}),

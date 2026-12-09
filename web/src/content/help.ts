@@ -3,8 +3,8 @@
 export const HELP = {
 steps: `작업은 세 단계입니다. 위 단계를 누르면 목록이 그 단계에서 할 JSP로 바뀝니다.
 · 1. 분석: JSP를 골라 include → 서버 호출 → SQL/RFC까지 따라가 분석 노트를 씁니다. 끝나면 노트들을 종합해 전체 구조 프로필 개정안을 만들고, "분석 기록"에서 승인합니다. 코드는 쓰지 않습니다.
-· 2. BE 작성: backend와 BE 인계 문서(API·타입·화면 동작)를 씁니다. 사람이 확인하고 "BE 확인"을 누릅니다.
-· 3. FE 작성: BE 확인된 JSP의 frontend를 퍼블리싱 화면에 연결합니다.
+· 2. BE 작성: TO-BE를 읽어 구조를 맞춘 backend 묶음(Controller·Service·Mapper·XML·DTO)과 BE 인계 문서·API 목록을 만듭니다. 사람이 "묶음 확인"에서 API마다 보고 API ID를 넣은 뒤 TO-BE에 삽입합니다.
+· 3. FE 작성: BE 묶음을 삽입한 JSP의 frontend를 퍼블리싱 화면에 연결합니다.
 · 행을 누르면 오른쪽에 그 JSP의 노트·인계 문서·상태가 보이고, 체크박스로 고른 것을 실행합니다.
 · 기준 구현·퍼블리싱 화면처럼 단계마다 필요한 것은 실행할 때 팝업으로 묻습니다.`,
 asis: `분석할 레거시 프로젝트의 최상위 폴더입니다. 헤더의 프로젝트 이름을 누르면 바꿀 수 있습니다.
@@ -86,19 +86,21 @@ verify: `코드 작성 BE 단계에서 하네스가 정상 종료(exit 0)하고 
 feVerify: `코드 작성 FE 단계에서 하네스가 정상 종료(exit 0)한 뒤 TO-BE 폴더에서 실행할 검증 명령입니다. 비우면 건너뜁니다.
 · 예: cd frontend && npx tsc --noEmit   (또는 package.json 의 npm run typecheck)`,
 prompt: `BE 작성 단계에서 파일마다 하네스에게 주는 지시입니다. 기본값은 docs/migration/prompts/migrate-be.md 입니다.
-· backend를 만들고, FE 단계에 넘길 BE 인계 문서(API·타입·화면 동작)를 {{handoffPath}}(TO-BE/.harness/screens/<JSP>/handoff.md)에 쓰게 합니다.
-· 하네스 검사: 인계 문서가 이번 실행에서 쓰였는지, 섹션 ## 1.~## 5., TO-BE에 실제로 있는 경로 1개 이상(길이 제한 없음). 통과 못 하면 "검증 실패"
+· TO-BE는 읽기만 하고, backend 묶음을 {{bundleDir}}에, BE 인계 문서를 {{handoffPath}}에, API 목록을 {{apisPath}}에 쓰게 합니다(모두 .profiles/<AS-IS별>/screens/<JSP>/be/bN/ 아래).
+· 하네스 검사: TO-BE가 안 바뀌었는지, 묶음에 파일이 있는지, 인계 문서 섹션 ## 1.~## 5.와 근거 경로, API 목록 형식. 통과 못 하면 "검증 실패"
+· 템플릿에 {{bundleDir}} {{apisPath}} 자리가 없으면(예전 템플릿) 안내를 프롬프트 끝에 붙입니다.
 · {{note}}: 그 JSP의 가장 최근 분석 노트(.profiles/<AS-IS별>/screens/<JSP>/note-rN.md). 없으면 빈 문자열
 · {{reference}}: 기준 구현 / {{screen}}: 그 JSP의 퍼블리싱 화면. 둘 다 실행 팝업에서 묻고, ⚙ 설정 › 컨텍스트·규칙에서도 고칩니다
 · 템플릿에 {{note}} {{reference}} {{screen}} {{handoffPath}} 자리가 없는데 값이 있으면 프롬프트 끝에 붙입니다.
 · 프로젝트 배경은 "기본 컨텍스트"에, 코딩 규칙은 "공통 규칙"에 적으면 템플릿을 고치지 않고도 바꿀 수 있습니다.`,
 fePrompt: `코드 작성 FE 단계에서 파일마다 하네스에게 주는 지시입니다. 기본값은 docs/migration/prompts/migrate-fe.md 입니다.
-· "BE 확인"된 파일만 실행됩니다. {{handoff}}에 그 파일의 BE 인계 문서 내용(사람이 고친 것 포함)이 들어갑니다.
+· BE 묶음을 TO-BE에 삽입한 파일만 실행됩니다. {{handoff}}에 TO-BE에 들어간 BE 인계 문서 내용(사람이 고친 것 포함)이 들어갑니다.
 · backend는 읽기만 하게 합니다. 실행 후 backend/ 파일이 바뀌었으면 로그에 경고가 남습니다.
 · 템플릿에 {{handoff}} {{note}} {{reference}} {{screen}} 자리가 없는데 값이 있으면 프롬프트 끝에 붙입니다.`,
-beConfirm: `BE 완료 · 확인 대기인 JSP를 확인 처리합니다. 확인된 JSP만 FE를 실행할 수 있습니다.
-· 누르기 전에 오른쪽 상세의 "인계 문서"를 열어 보고 고치세요. 고친 내용이 FE 실행 때 그대로 들어갑니다.
-· BE를 다시 실행하면 확인이 풀립니다. "확인 취소"로 직접 풀 수도 있습니다.
+beConfirm: `BE 묶음을 확인하고 TO-BE에 삽입합니다. 삽입한 JSP만 FE를 실행할 수 있습니다.
+· 오른쪽 상세의 "묶음 확인": API마다 코드를 보고 API ID(Swagger operationId)를 넣습니다. 파일마다 새 파일·수정(지금 TO-BE와 비교)·충돌을 봅니다.
+· "TO-BE에 삽입": 충돌이 있으면 멈춥니다. 덮어쓴 원본은 묶음 backup/ 에 두고 "삽입 되돌리기"로 되돌립니다. 삽입 뒤 검증 명령을 TO-BE에서 돌립니다.
+· BE를 다시 실행하면 새 묶음이 생기고 삽입 표시가 풀립니다. 묶음 이전 방식으로 BE를 한 파일은 "BE 확인"으로 넘깁니다.
 · 기록: TO-BE/.harness/migrated.json`,
 analyze: `AS-IS 전체를 분석해 "전체 구조 프로필"을 만듭니다. 프레임워크를 미리 알 필요가 없습니다.
 · 1단계(코드): import·상속·메서드 모양·XML 종류·URL·자주 부르는 JS 함수를 세어 지문을 뽑습니다. 몇 초면 끝납니다.
@@ -168,7 +170,7 @@ export const HELP_TITLES: Record<HelpKey, string> = {
   feVerify: 'FE 검증 명령',
   prompt: 'BE 작성 프롬프트',
   fePrompt: 'FE 작성 프롬프트',
-  beConfirm: 'BE 확인',
+  beConfirm: 'BE 묶음 확인·삽입',
   analyze: '전체 구조 분석',
   useProfile: '실행마다 프로필 포함',
   analyzePrompt: '전체 구조 분석 프롬프트',

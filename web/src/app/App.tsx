@@ -11,6 +11,7 @@ import { ProjectModal } from '@/features/project/ProjectModal';
 import { useConfigStore } from '@/features/config/configStore';
 import { useScanStore } from '@/features/scan/scanStore';
 import { PanelModal } from '@/features/workspace/PanelModal';
+import { BundleModal } from '@/features/bundle/BundleModal';
 import { Workspace } from '@/features/workspace/Workspace';
 import { useUiStore } from './uiStore';
 import { AppHeader } from './AppHeader';
@@ -44,6 +45,7 @@ export function App() {
       <ProjectModal />
       <SettingsModal />
       <PanelModal />
+      <BundleModal />
       <RunDrawer />
       <DocModal />
       <RunConfirmModal />
