@@ -9,7 +9,6 @@ import { KIND_COLOR, KIND_LABEL } from './RunConfirmModal';
 const jobTitle = (job: JobMeta) => {
   const k = job.config.kind ?? 'migrate';
   if (k === 'learn') return `분석 ${job.config.round?.toUpperCase() ?? ''}`.trim();
-  if (k === 'migrate') return `${job.config.phase === 'fe' ? 'FE' : 'BE'} 작성`;
   return KIND_LABEL[k];
 };
 
@@ -20,7 +19,8 @@ export function JobStatusBadge() {
   const now = useNow(running);
   const openRun = useUiStore(s => s.openRun);
   const kind = job?.config.kind ?? 'migrate';
-  const { data: est } = useEstimate(running && job ? { kind, phase: job.config.phase, command: job.config.command, llm: job.config.llm } : null);
+  // 예전 코드 작성 작업(migrate)은 지금 예상 시간을 내지 않는다
+  const { data: est } = useEstimate(running && job && kind !== 'migrate' ? { kind, command: job.config.command, llm: job.config.llm } : null);
   if (!running || !job) return null;
 
   const c = jobCounts(job);

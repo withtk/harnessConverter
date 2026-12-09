@@ -29,7 +29,7 @@ export function LearnPanel() {
         </Alert>
       )}
       {status?.asisMismatch && <Alert color="orange" mb="sm" p="xs">다른 AS-IS 경로로 분석한 기록이 섞여 있습니다.</Alert>}
-      <ListPanel empty={!rounds.length && '분석 기록이 없습니다 — 1단계 분석 탭에서 JSP 몇 개를 고르고 "분석 실행"을 누르세요'}>
+      <ListPanel empty={!rounds.length && '분석 기록이 없습니다 — 왼쪽 목록에서 JSP 몇 개를 고르고 "분석 실행"을 누르세요'}>
         {rounds.map(r => (
           <ListRow
             key={r.id}

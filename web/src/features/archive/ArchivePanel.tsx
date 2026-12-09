@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Accordion, Alert, Anchor, Badge, Box, Button, Code, Group, Loader, Stack, Table, Tabs, Text, TextInput, Textarea } from '@mantine/core';
 import { IconRefresh } from '@/components/icons';
-import type { ArchiveApi, ArchiveDesc, ArchiveJs, ArchiveRfc, ArchiveRfcCall, ArchiveSql, ArchiveTobe, ParamSource, SrcLoc } from '@/api/types';
+import type { ArchiveApi, ArchiveDesc, ArchiveJs, ArchiveRfc, ArchiveRfcCall, ArchiveSql, ParamSource, SrcLoc } from '@/api/types';
 import { CheckField, Toolbar } from '@/components';
 import { toastError } from '@/lib/notify';
 import { useConfigStore } from '../config/configStore';
@@ -116,16 +116,6 @@ function DescEditor({ k, desc }: { k: string; desc?: ArchiveDesc }) {
   );
 }
 
-function TobeLine({ t }: { t?: ArchiveTobe }) {
-  if (!t) return <Text size="xs" c="dimmed">미이관 — 코드 작성 태스크가 끝나면 기록됩니다</Text>;
-  return (
-    <Stack gap={0}>
-      <Text size="xs">{t.tobe}</Text>
-      <Text size="xs" c="dimmed" ff="monospace">{t.where}{t.where ? ' · ' : ''}{t.file} {t.phase?.toUpperCase()} · {fmt(t.at)}</Text>
-    </Stack>
-  );
-}
-
 const SRC_LABEL: Record<ParamSource, string> = { code: '코드', sql: 'SQL', caller: '호출자', form: '폼' };
 
 /* ---------- RFC 파라미터 (API·RFC 탭 공용) ---------- */
@@ -226,7 +216,6 @@ function ApiBody({ a }: { a: ArchiveApi }) {
       )}
       <Row label="호출자"><Callers callers={a.callers} /></Row>
       <Row label="화면"><Screens files={a.jsps} /></Row>
-      <Row label="TO-BE"><TobeLine t={v.tobe[k]} /></Row>
     </Stack>
   );
 }
@@ -240,7 +229,6 @@ function RfcBody({ r }: { r: ArchiveRfc }) {
       <Row label="파라미터"><Stack gap="xs">{r.calls.map((c, i) => <RfcCallDetail key={i} c={c} />)}</Stack></Row>
       <Row label="쓰는 API">{r.apis.length ? <Stack gap={0}>{r.apis.map(a => <ItemLink key={a} k={`api:${a}`}>{a}</ItemLink>)}</Stack> : <Text size="xs" c="dimmed">없음 (API에서 부르지 않거나 못 찾음)</Text>}</Row>
       <Row label="화면"><Screens files={r.jsps} /></Row>
-      <Row label="TO-BE"><TobeLine t={v.tobe[k]} /></Row>
     </Stack>
   );
 }
@@ -259,7 +247,6 @@ function SqlBody({ s }: { s: ArchiveSql }) {
       <Row label="부르는 곳">{s.usedBy.length ? <Stack gap={0}>{s.usedBy.map((u, i) => <Loc key={i} file={u.file} line={u.line} label={`${short(u.cls)}.${u.method}()`} />)}</Stack> : <Text size="xs" c="dimmed">찾지 못함</Text>}</Row>
       <Row label="쓰는 API">{s.apis.length ? <Stack gap={0}>{s.apis.map(a => <ItemLink key={a} k={`api:${a}`}>{a}</ItemLink>)}</Stack> : <Text size="xs" c="dimmed">없음</Text>}</Row>
       <Row label="화면"><Screens files={s.jsps} /></Row>
-      <Row label="TO-BE"><TobeLine t={v.tobe[k]} /></Row>
     </Stack>
   );
 }
@@ -278,7 +265,6 @@ function JsBody({ j }: { j: ArchiveJs }) {
       </Row>
       <Row label="부르는 API">{j.apis.length ? <Stack gap={0}>{j.apis.map(a => <ItemLink key={a} k={`api:${a}`}>{a}</ItemLink>)}</Stack> : <Text size="xs" c="dimmed">없음</Text>}</Row>
       <Row label="호출자"><Callers callers={j.callers} /></Row>
-      <Row label="TO-BE"><TobeLine t={v.tobe[k]} /></Row>
     </Stack>
   );
 }
@@ -290,7 +276,6 @@ function ItemList({ items }: { items: Item[] }) {
   const opened = useArchiveStore(s => s.opened);
   const setOpened = useArchiveStore(s => s.setOpened);
   const desc = useArchiveStore(s => s.view?.desc ?? {});
-  const tobe = useArchiveStore(s => s.view?.tobe ?? {});
   const [limit, setLimit] = useState(PAGE);
   useEffect(() => setLimit(PAGE), [items]);
   if (!items.length) return <Text size="sm" c="dimmed" py="md">해당하는 항목이 없습니다</Text>;
@@ -303,7 +288,6 @@ function ItemList({ items }: { items: Item[] }) {
               <Group gap={6} wrap="nowrap" miw={0}>
                 <Text size="sm" ff="monospace" fw={600} truncate="end" miw={0}>{it.title}</Text>
                 {it.badges}
-                {tobe[it.k] && <Badge size="xs" color="green" variant="light">TO-BE</Badge>}
                 <Box flex={1} />
                 {desc[it.k]?.desc && <Text size="xs" c="dimmed" truncate="end" maw={360} visibleFrom="md">{desc[it.k].desc}</Text>}
               </Group>
@@ -384,8 +368,8 @@ export function ArchivePanel({ active }: { active: boolean }) {
         <Alert color="blue" variant="light" title="아카이브가 아직 없습니다">
           <Text size="sm">
             AS-IS 소스를 훑어 여러 화면이 같이 쓰는 API·SQL·RFC·JS 함수를 모읍니다. LLM 없이 몇 초면 끝납니다.
-            만들어 두면 분석·BE·FE 태스크마다 그 화면이 쓰는 항목만 골라 넣고, 이미 TO-BE에 옮긴 것은 재사용하게 합니다.
-            (분석·BE·FE를 실행할 때 없으면 자동으로 만듭니다)
+            만들어 두면 JSP 분석마다 그 화면이 쓰는 항목만 골라 넣습니다.
+            (JSP 분석을 실행할 때 없으면 자동으로 만듭니다)
           </Text>
         </Alert>
       ) : filtered && (

@@ -44,8 +44,6 @@ interface LearnState {
   approve: (id: string, text?: string) => Promise<boolean>;
   discard: (id: string) => Promise<void>;
   remerge: (id: string) => Promise<boolean>;
-  /** 코드 작성: BE 확인 / 확인 취소 */
-  confirmBe: (files: string[], on: boolean) => Promise<void>;
 }
 
 export const useLearnStore = create<LearnState>()((set, get) => ({
@@ -105,7 +103,7 @@ export const useLearnStore = create<LearnState>()((set, get) => ({
   discard: async id => {
     try {
       await harnessApi.discardRound(id, useConfigStore.getState().cfg.asis);
-      toast(`${id.toUpperCase()}를 버렸습니다 — 분석 노트는 남아 코드 작성 때 쓰입니다`);
+      toast(`${id.toUpperCase()}를 버렸습니다 — 분석 노트는 그대로 남습니다`);
       await get().load();
     } catch (e) {
       toastError(e);
@@ -127,19 +125,9 @@ export const useLearnStore = create<LearnState>()((set, get) => ({
       return false;
     }
   },
-
-  confirmBe: async (files, on) => {
-    try {
-      const r = await harnessApi.confirmBe(useConfigStore.getState().cfg.tobe, files, on);
-      toast(on ? `${r.changed}개를 BE 확인했습니다 — FE를 실행할 수 있습니다` : `${r.changed}개의 BE 확인을 취소했습니다`);
-      await get().load();
-    } catch (e) {
-      toastError(e);
-    }
-  },
 }));
 
-// 학습·이관 작업이 끝나거나 학습 태스크 하나가 끝나면 라운드·파일 상태를 다시 읽는다
+// 분석 작업이 끝나거나 학습 태스크 하나가 끝나면 라운드·파일 상태를 다시 읽는다
 useJobStore.subscribe((s, prev) => {
   const j = s.job;
   if (!j || j.id !== prev.job?.id || j.config.kind === 'analyze') return;

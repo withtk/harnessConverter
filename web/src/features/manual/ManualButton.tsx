@@ -38,10 +38,10 @@ const SETUP: Step[] = [
   },
   {
     title: <>프로젝트 열기 <Where>처음 열면 저절로 뜨는 팝업 · 헤더의 프로젝트 이름</Where></>,
-    body: <>AS-IS 소스(읽기만 함), 그중 분석할 폴더, TO-BE(코드를 쓰는 곳 — 분석만 하면 비워도 됨)를 고르고 <B>열기</B>. JSP 목록이 뜹니다. 빠진 폴더가 있다고 나오면 <B>포함해서 다시 스캔</B>.</>,
+    body: <>AS-IS 소스(읽기만 함)와 그중 분석할 폴더를 고르고 (TO-BE는 참고용, 비워도 됨) <B>열기</B>. JSP 목록이 뜹니다. 빠진 폴더가 있다고 나오면 <B>포함해서 다시 스캔</B>.</>,
   },
   {
-    title: <><B>전체 구조 분석</B> <Where>1단계 분석 탭</Where></>,
+    title: <><B>전체 구조 분석</B> <Where>위 분석 도구 줄</Where></>,
     body: <>프로젝트 전체를 훑어 프로필(구조·관례 요약)을 만듭니다. 끝나면 <B>프로필 보기</B>로 확인합니다. AS-IS가 바뀌면 <B>다시 분석</B>.</>,
   },
   {
@@ -52,7 +52,7 @@ const SETUP: Step[] = [
 
 const ANALYZE: Step[] = [
   {
-    title: <>JSP 고르기 <Where>1단계 분석 탭</Where></>,
+    title: <>JSP 고르기 <Where>왼쪽 JSP 목록</Where></>,
     body: <>목록은 <B>미분석</B>만 보입니다. 대표 JSP 몇 개(권장 1~5)를 체크합니다. 행을 누르면 오른쪽에 그 JSP의 상태가 보입니다.</>,
   },
   {
@@ -61,7 +61,7 @@ const ANALYZE: Step[] = [
   },
   {
     title: <>결과 보기 <Where>오른쪽 상세 · 분석 기록</Where></>,
-    body: <>JSP마다 <B>노트 보기</B>로 분석 노트를 봅니다. 노트를 모아 만든 프로필 개정안은 <B>분석 기록</B>에서 승인합니다.</>,
+    body: <>JSP마다 <B>노트 보기</B>로 분석 노트를 봅니다. 6번이 TO-BE API 설계안(API 목록·DTO·backend 파일)입니다. 노트를 모아 만든 프로필 개정안은 <B>분석 기록</B>에서 승인합니다.</>,
   },
   {
     title: <>프로필 개정안 승인 <Where>분석 기록</Where></>,
@@ -79,30 +79,12 @@ const ANALYZE: Step[] = [
   },
 ];
 
-const CODE: Step[] = [
-  {
-    title: <>BE 만들기 <Where>2단계 BE 작성 탭</Where></>,
-    body: <>목록은 <B>BE 전</B>만 보입니다. JSP를 체크하고 <B>BE 실행</B>. 팝업에서 기준 구현과 JSP마다 퍼블리싱 화면을 묻습니다(분석 노트에서 찾은 후보로 미리 채워 둠, 비우면 하네스가 찾음). backend와 BE 인계 문서를 씁니다.</>,
-  },
-  {
-    title: <>결과 보고 <B>BE 확인</B></>,
-    body: <>오른쪽 상세의 <B>인계 문서</B>와 <B>결과 파일</B>로 확인합니다. 괜찮으면 상세의 <B>BE 확인</B>, 여러 개면 필터 <B>확인 대기</B> → 체크 → <B>BE 확인</B>. 잘못 눌렀으면 <B>확인 취소</B>.</>,
-  },
-  {
-    title: <>FE 만들기 <Where>3단계 FE 작성 탭</Where></>,
-    body: <>목록은 <B>FE 대기</B>(BE 확인된 JSP)만 보입니다. 체크하고 <B>FE 실행</B>. 퍼블리싱 화면을 한 번 더 확인합니다.</>,
-  },
-  {
-    title: <>결과 확인</>,
-    body: <>필터 <B>FE 완료</B>로 끝난 JSP를 봅니다. BE를 다시 실행하면 확인이 풀리고 <B>FE 다시</B> 표시가 붙으니, 다시 <B>BE 확인</B> → FE 순서로 돌리면 됩니다.</>,
-  },
-];
-
 const ETC: [ReactNode, string][] = [
-  [<B>실행 로그</B>, '단계 도구 줄 오른쪽 · 헤더의 진행 배지. 실행 로그 창을 다시 엽니다'],
+  [<B>실행 로그</B>, '분석 도구 줄 오른쪽 · 헤더의 진행 배지. 실행 로그 창을 다시 엽니다'],
+  [<B>완료 목록</B>, '분석 도구 줄. 분석 노트가 있는 JSP 목록. 누르면 그 파일을 엽니다'],
   [<B>모두 선택</B>, '목록 위. 보이는 JSP를 한 번에 체크·해제 (경로 필터와 함께 쓰면 폴더 단위 선택)'],
   [<B>조각</B>, '목록 필터. include로만 쓰이는 JSP 조각. 그것을 쓰는 화면과 함께 읽히므로 보통은 따로 돌리지 않습니다'],
-  [<B>아카이브</B>, '단계 도구 줄. 공통 API·SQL·RFC·JS 함수 목록'],
+  [<B>아카이브</B>, '분석 도구 줄. 공통 API·SQL·RFC·JS 함수 목록'],
   [<B>하네스·프롬프트 기본값으로</B>, '설정 → 프롬프트 템플릿. 바꾼 프롬프트를 처음 상태로'],
   [<Badge component="span" variant="filled" radius="xl" size="md">말풍선</Badge>, '오른쪽 아래. 사용법을 물어볼 수 있습니다'],
 ];
@@ -113,23 +95,17 @@ export function ManualBody() {
     <Tabs defaultValue="setup">
       <Tabs.List mb="md">
         <Tabs.Tab value="setup">처음 한 번</Tabs.Tab>
-        <Tabs.Tab value="analyze" color="violet">1. 분석</Tabs.Tab>
-        <Tabs.Tab value="code">2·3. BE·FE 작성</Tabs.Tab>
+        <Tabs.Tab value="analyze" color="violet">JSP 분석</Tabs.Tab>
         <Tabs.Tab value="etc" color="gray">그 밖의 버튼</Tabs.Tab>
       </Tabs.List>
       <Tabs.Panel value="setup">
-        <Text size="sm" mb="md">분석·코드 작성 모두 이 준비가 먼저입니다.</Text>
+        <Text size="sm" mb="md">이 콘솔은 AS-IS를 분석하는 데까지만 합니다. 분석 노트를 받은 LLM이 TO-BE를 구현합니다.</Text>
         <Steps steps={SETUP} color="gray" />
       </Tabs.Panel>
       <Tabs.Panel value="analyze">
         <Text size="sm" mb="md">JSP를 끝까지 따라가 분석 노트를 씁니다. 코드는 쓰지 않고, 노트는 이 콘솔 안 <code>.profiles/&lt;AS-IS별&gt;/screens/&lt;JSP 경로&gt;/</code> 에 씁니다. 같은 AS-IS를 다시 열면 지난 분석이 그대로 보입니다.</Text>
         <Steps steps={ANALYZE} color="violet" />
         <Alert color="violet" variant="light" p="xs" mt="md">사람이 판단할 곳은 4번 승인입니다. 승인 전에는 다음 분석도 기존 프로필로 합니다.</Alert>
-      </Tabs.Panel>
-      <Tabs.Panel value="code">
-        <Text size="sm" mb="md">분석한 지식으로 실제 코드를 씁니다. BE를 먼저 만들고, 사람이 확인한 JSP만 FE로 넘어갑니다.</Text>
-        <Steps steps={CODE} color="blue" />
-        <Alert color="blue" variant="light" p="xs" mt="md">사람이 판단할 곳은 2번 BE 확인입니다. AS-IS는 읽기만 하고 코드는 TO-BE에만 씁니다.</Alert>
       </Tabs.Panel>
       <Tabs.Panel value="etc">
         <Stack gap="sm">

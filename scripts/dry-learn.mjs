@@ -1,14 +1,11 @@
 #!/usr/bin/env node
-// 테스트 프리셋 (LLM 없음): 학습·이관 흐름을 하네스 없이 확인한다.
+// 테스트 프리셋 (LLM 없음): 분석 흐름을 하네스 없이 확인한다.
 // 사용: node dry-learn.mjs <role> <asis> <file> <notePath> <proposedPath> <summaryPath> <profilePath>   (프롬프트는 stdin)
 //   role=file  → 노트(섹션 1~8)를 notePath 에 쓴다
 //   role=merge → 프로필 개정안(섹션 1~7)과 라운드 요약(섹션 1~6)을 쓴다
 //   role=analyze → AS-IS 분석 프로필(섹션 1~7)을 profilePath 에 쓴다
-//   그 밖(migrate) → 프롬프트를 TO-BE/backend/<이름>.txt (FE 단계는 frontend/) 로 저장 + 분석 노트가 들어왔는지 출력
-//                    + BE 단계면 가짜 Controller·인계 문서, FE 단계면 가짜 화면 훅 (dry-code.mjs)
 import fs from 'node:fs';
 import path from 'node:path';
-import { dryCode, dumpDir } from './dry-code.mjs';
 
 const [role, asis, file, notePath, proposedPath, summaryPath, profilePath] = process.argv.slice(2);
 const prompt = fs.readFileSync(0, 'utf8');
@@ -123,9 +120,6 @@ ${notes.map(n => `- \`${n}\` — 목록(테스트)`).join('\n') || '- 없음'}
 - 없음
 `);
 } else {
-  const name = path.basename(file).replace(/\.[^.]+$/, '');
-  write(path.join(dumpDir(prompt), name + '.txt'), `// TODO(migration) from ${file}\n${prompt}`);
-  const m = prompt.match(/# (?:분석|학습) 노트: [^\n]*/);
-  console.log(m ? `분석 노트 주입 확인: "${m[0]}"` : '분석 노트 없음');
-  dryCode(prompt, file);
+  console.error(`알 수 없는 role: ${role}`);
+  process.exit(2);
 }

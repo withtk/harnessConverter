@@ -11,7 +11,7 @@ import { useJobStore } from '../job/jobStore';
 import { useDocStore } from '../doc/docStore';
 import { confirmRun } from '../runConfirm/runConfirmStore';
 
-/** 콘솔 .profiles/<AS-IS별>/asis-profile.md — AS-IS 분석 결과. AS-IS 경로로 찾으므로 TO-BE를 바꿔도 그대로 쓴다. 이관 실행마다 서버가 컨텍스트에 넣는다 */
+/** 콘솔 .profiles/<AS-IS별>/asis-profile.md — AS-IS 분석 결과. AS-IS 경로로 찾으므로 TO-BE를 바꿔도 그대로 쓴다. JSP 분석마다 서버가 컨텍스트에 넣는다 */
 interface ProfileState {
   info: ProfileInfo | null;
   starting: boolean;
@@ -86,7 +86,7 @@ const fmtTime = (ts?: number) => (ts ? new Date(ts).toLocaleString('ko-KR', { da
 export function profileSummary(info: ProfileInfo | null, asis: string): { state: string; check: string; hint?: string; ok: boolean | null } {
   if (!asis.trim()) return { state: '–', check: 'AS-IS 경로를 입력하세요', ok: null };
   if (!info) return { state: '읽는 중…', check: '', ok: null };
-  if (!info.exists) return { state: '없음', check: '전체 구조를 분석하면 이 프로젝트 구조에 맞춰 분석·이관합니다', ok: null };
+  if (!info.exists) return { state: '없음', check: '전체 구조를 분석하면 이 프로젝트 구조에 맞춰 JSP를 분석합니다', ok: null };
   const v = info.validation;
   return {
     state: `${(info.text?.length ?? 0).toLocaleString()}자 · ${fmtTime(info.updatedAt)}`,

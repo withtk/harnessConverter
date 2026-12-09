@@ -296,25 +296,6 @@ export const SUMMARY_LIMIT = { minCited: 0 };
 export const validateNote = (text, asis) => validateDoc(text, asis, { sections: NOTE_SECTIONS, ...NOTE_LIMIT, what: '노트' });
 export const validateSummary = (text, asis) => validateDoc(text, asis, { sections: SUMMARY_SECTIONS, ...SUMMARY_LIMIT, what: '요약' });
 
-/* ---------- BE 인계 문서 검증 (코드 작성 BE 단계 → FE 단계) ---------- */
-export const HANDOFF_SECTIONS = ['API', '타입', '화면 동작', '퍼블리싱 화면', 'TODO·미확인'];
-/**
- * 섹션 ## 1.~## 5., 백틱 경로. 인계 문서에는 TO-BE(backend 파일)와 AS-IS(화면 동작 근거) 경로가 섞여 있어
- * 어느 쪽에든 있으면 확인된 것으로 본다. TO-BE에 실제로 있는 경로(만든 Controller·DTO)가 하나도 없으면 실패
- */
-export async function validateHandoff(text, asis, tobe) {
-  const v = await validateDoc(text, asis, { sections: HANDOFF_SECTIONS, minCited: 0, what: '인계 문서' });
-  if (!text?.trim()) return v;
-  const inAsis = await citedPaths(text, asis), inTobe = await citedPaths(text, tobe);
-  const tobeSet = new Set(inTobe.found);
-  const missing = inAsis.missing.filter(p => !tobeSet.has(p));
-  v.warnings = v.warnings.filter(w => !w.startsWith('AS-IS에 없는 경로'));
-  if (!inTobe.found.length) v.errors.push('TO-BE에 실제로 있는 파일 경로가 없습니다. 1·2번에 만든 Controller·DTO 경로를 TO-BE 기준 상대 경로로 백틱에 넣어야 합니다');
-  if (missing.length) v.warnings.push(`AS-IS·TO-BE 어디에도 없는 경로 ${missing.length}개: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? ' …' : ''}`);
-  Object.assign(v, { ok: !v.errors.length, found: inAsis.found.length + inTobe.found.length, tobeFound: inTobe.found.length, cited: inAsis.found.length + inTobe.found.length + missing.length });
-  return v;
-}
-
 /** AS-IS의 프로필 상태 (화면 표시·작업 생성용). legacyTobe를 주면 예전 위치의 프로필을 가져온다 */
 export async function readProfile(asis, legacyTobe = '') {
   const importedFrom = await importLegacyProfile(asis, legacyTobe).catch(() => null);

@@ -41,8 +41,8 @@ TO-BE에서 SAP는 RAP(OData) 서비스로 호출한다. **RAP service path가 �
   - 저장·전송: 상태를 바꾸지 않고 성공 결과(RETURN TYPE `S`)를 돌려준다.
 - 결과 판정·업무 예외 로직은 Service 쪽에 AS-IS대로 둔다. 목이 성공만 돌려줘도 실패 분기를 지우지 않는다.
 - DB와 섞인 처리에서도 호출 순서는 아래 규칙대로 유지한다(목이어도 순서를 바꾸지 않는다).
-- frontend에는 목을 만들지 않는다. FE는 RAP가 섞인 API도 일반 API처럼 backend에 연결한다.
-- 표시: BE 인계 문서 1번 "SQL ID / RFC" 칸에 `RFC명 (RAP 목)`, 5번에 "RAP 목 데이터 — 값은 가짜" 를 적는다. 결과 요약의 "RFC 호출 목록" 비고에도 `RAP 목` 을 적는다.
+- frontend에는 목을 만들지 않는다. 화면은 RAP가 섞인 API도 일반 API처럼 backend에 연결한다.
+- 분석 노트: 6번 API 목록의 "AS-IS 출처" 칸에 `RFC명 (RAP 목)` 을 적어, 구현할 LLM이 목으로 만들 API를 알게 한다.
 
 ## DB와 RFC가 섞인 처리
 - RFC는 DB 트랜잭션으로 롤백되지 않는다. AS-IS의 호출 **순서를 그대로** 유지한다.

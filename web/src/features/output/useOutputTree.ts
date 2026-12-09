@@ -4,7 +4,7 @@ import type { FileEntry } from '@/api/types';
 import { toastError } from '@/lib/notify';
 import { useJobStore } from '../job';
 
-/** TO-BE 파일 목록 — 탭을 열 때, 작업이 끝날 때, 새로고침할 때 다시 읽는다 */
+/** 분석 결과 폴더(콘솔 .profiles/<AS-IS별>/)의 파일 목록 — 탭을 열 때, 작업이 끝날 때, 새로고침할 때 다시 읽는다 */
 export function useOutputTree(active: boolean) {
   const jobId = useJobStore(s => s.job?.id);
   const treeVersion = useJobStore(s => s.treeVersion);

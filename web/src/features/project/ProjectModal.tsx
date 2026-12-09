@@ -72,7 +72,7 @@ export function ProjectModal() {
 
   const first = !cfg.asis.trim();
   const same = !!asis.trim() && asis.trim() === tobe.trim();
-  // TO-BE는 BE·FE 작성 때만 필요 — 분석만 할 거면 비워도 된다
+  // TO-BE는 참고용으로 읽기만 — 비워도 된다
   const ready = !!asis.trim() && !same;
 
   const submit = async () => {
@@ -100,7 +100,7 @@ export function ProjectModal() {
         <PathField label="AS-IS 소스 (읽기만 합니다)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
         <RecentPathChips paths={recent.asis} current={asis} onPick={setAsis} onForget={forget('asis')} />
         <TextField mono label="그중 분석할 폴더 (선택)" help="scanDirs" placeholder="apx3 — 비우면 AS-IS 전체" value={scanDirs} onChange={setScanDirs} />
-        <PathField label="TO-BE (코드를 쓰는 곳 — BE·FE 작성 때 필요, 분석만 하면 비워도 됨)" help="tobe" placeholder="/work/new-shop" value={tobe} onChange={setTobe} />
+        <PathField label="TO-BE (참고용, 읽기만 — 비워도 됨)" help="tobe" placeholder="/work/new-shop" value={tobe} onChange={setTobe} />
         <RecentPathChips paths={recent.tobe} current={tobe} onPick={setTobe} onForget={forget('tobe')} />
         {same && <Alert color="red" p="xs">TO-BE는 AS-IS와 다른 폴더여야 합니다.</Alert>}
         {scanError && !scanning && <Alert color="red" p="xs">스캔하지 못했습니다: {scanError}</Alert>}

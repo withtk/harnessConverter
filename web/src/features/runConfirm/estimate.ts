@@ -19,12 +19,12 @@ export function formatClock(ms: number) {
   return hh ? `${hh}:${two(mm)}:${two(ss)}` : `${mm}:${two(ss)}`;
 }
 
-export interface EstimateQuery { kind: JobKind; phase?: string; command: string; llm: string }
+export interface EstimateQuery { kind: Exclude<JobKind, 'migrate'>; command: string; llm: string }
 
 // 같은 조건이면 다시 묻지 않는다 (작업이 끝나면 비워서 새 기록을 반영)
 const cache = new Map<string, Promise<EstimateResult>>();
 export const clearEstimateCache = () => cache.clear();
-const keyOf = (q: EstimateQuery) => [q.kind, q.phase ?? '', q.command, q.llm].join('\n');
+const keyOf = (q: EstimateQuery) => [q.kind, q.command, q.llm].join('\n');
 
 export function useEstimate(q: EstimateQuery | null) {
   const key = q ? keyOf(q) : '';

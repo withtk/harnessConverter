@@ -9,7 +9,7 @@ import classes from './assistant.module.css';
 
 const GENERAL_SUGGESTIONS = [
   '처음 쓰는데 어떤 순서로 하면 되나요?',
-  '분석·BE·FE 단계는 무엇이 다른가요?',
+  '분석 노트 6번(API 설계안)은 어떻게 쓰나요?',
   'LLM은 어디서 바꾸나요?',
 ];
 const TOPIC_SUGGESTIONS = [

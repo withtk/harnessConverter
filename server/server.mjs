@@ -8,9 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, shellCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
-import { citedPaths, estimateTokens, fingerprint, profilePaths, readProfile, registerAsis, validateHandoff, validateNote, validateProfile, validateSummary } from './analyze.mjs';
-import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, readTobeMap, saveArchive, updateDesc, updateTobeMap } from './archive.mjs';
+import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
+import { citedPaths, estimateTokens, fingerprint, profilePaths, readProfile, registerAsis, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, saveArchive, updateDesc } from './archive.mjs';
 
 // 이 파일은 server/ 아래에 있다. .runs/·.settings.json·web/dist·scripts/ 는 프로젝트 루트 기준
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -190,7 +190,7 @@ function testClaude(cwd) {
 
 /* ---------- 예상 시간: 지난 실행 기록(.runs/<작업>/job.json)의 태스크 소요 시간 ---------- */
 // 같은 작업 종류·역할·단계에서, 같은 하네스 명령 + 같은 LLM → 같은 하네스 명령 순으로 찾는다. 최근 20개의 중간값
-async function estimateTimes({ kind, phase = '', command = '', llm = '' }) {
+async function estimateTimes({ kind, command = '', llm = '' }) {
   const samples = [];
   const dirs = await fs.readdir(RUNS).catch(() => []);
   for (const d of dirs) {
@@ -198,11 +198,11 @@ async function estimateTimes({ kind, phase = '', command = '', llm = '' }) {
     const j = r?.json; if (!j?.config || j.config.kind !== kind) continue;
     for (const t of j.tasks || []) {
       if (!t.startedAt || !t.endedAt || !['done', 'verify-failed'].includes(t.status)) continue;
-      samples.push({ at: t.endedAt, ms: t.endedAt - t.startedAt, role: t.role || '', phase: j.config.phase || '', command: j.config.command || '', llm: j.config.llm || '' });
+      samples.push({ at: t.endedAt, ms: t.endedAt - t.startedAt, role: t.role || '', command: j.config.command || '', llm: j.config.llm || '' });
     }
   }
   const pick = role => {
-    const base = samples.filter(x => x.role === role && (kind !== 'migrate' || x.phase === (phase || 'be')));
+    const base = samples.filter(x => x.role === role);
     for (const [basis, list] of [['같은 하네스·LLM', base.filter(x => x.command === command && x.llm === llm)], ['같은 하네스', base.filter(x => x.command === command)]]) {
       if (!list.length) continue;
       const ms = list.sort((a, b) => b.at - a.at).slice(0, 20).map(x => x.ms).sort((a, b) => a - b);
@@ -330,7 +330,7 @@ async function resolveScanDirs(asis, v, { strict = false } = {}) {
 }
 
 /** 스캔 대상 폴더가 있으면 프롬프트 {{context}} 끝에 붙이는 안내 */
-const scopeNote = dirs => dirs?.length ? `주 이관 대상 폴더 (AS-IS 기준): ${dirs.join(', ')}
+const scopeNote = dirs => dirs?.length ? `주 분석 대상 폴더 (AS-IS 기준): ${dirs.join(', ')}
 - 같은 이름의 JSP·Java·XML·JS가 다른 폴더에도 있을 수 있다. 파일은 항상 AS-IS 기준 전체 경로로 확인하고, 이름만 같은 다른 폴더의 파일과 섞지 않는다.
 - 여러 후보가 있으면 대상 JSP와 같은 폴더 쪽(${dirs.join(', ')})을 우선한다.
 - 공통 Java·DAO·XML·include는 대상 폴더 밖에 있을 수 있으니 AS-IS 전체에서 찾는다.` : '';
@@ -461,7 +461,7 @@ async function resolveRuleSources(sources) {
 
 /* ---------- JSP 분석 (노트: 콘솔 .profiles/<AS-IS별>/screens/<JSP>/, 라운드: 같은 폴더 rounds/) ---------- */
 // 분석 결과는 AS-IS에 대한 것이라 콘솔 안에 AS-IS별로 둔다(프로필과 같은 폴더). 같은 AS-IS를 다시 고르면 지난 분석이 그대로 보인다.
-// AS-IS는 읽기만, TO-BE에는 코드 작성 결과만
+// AS-IS·TO-BE는 읽기만 한다. 이 콘솔은 분석까지만 하고, 분석 노트의 API 설계(6번)를 구현하는 것은 LLM에 맡긴다
 // 라운드 하나 = 작업 하나 = 파일별 학습 태스크 n개 + 종합 태스크 1개. 결과는 모두 md, 메타는 rounds/rN/round.json
 // 프로필(승인된 것)은 지금처럼 콘솔 .profiles/<AS-IS별>/asis-profile.md, 이전 프로필은 그 옆 profile-history/rN.md
 const LEARN_MAX_FILES = 10;
@@ -473,7 +473,7 @@ const analysisPaths = asis => {
 };
 /** 잠깐 썼던 위치 AS-IS/.harness/ — moveAnalysis 가 콘솔로 옮긴다 */
 const asisHarness = asis => path.join(path.resolve(asis), '.harness');
-/** TO-BE/.harness/: 코드 작성 기록(migrated.json)·BE 인계 문서(screens/<JSP>/handoff.md). learn/rounds 등은 예전 분석 위치 — moveAnalysis 가 콘솔로 옮긴다 */
+/** TO-BE/.harness/: 예전 분석 위치(learn/rounds, screens/<JSP>/note-*.md) — moveAnalysis 가 콘솔로 옮긴다 */
 const learnPaths = tobe => {
   const harness = path.join(tobe, '.harness'), root = path.join(harness, 'learn');
   return { harness, root, rounds: path.join(root, 'rounds'), migrated: path.join(harness, 'migrated.json'), screens: path.join(harness, 'screens'),
@@ -483,15 +483,13 @@ const learnPaths = tobe => {
 const posix = p => p.split(path.sep).join('/');
 
 /* ---------- JSP 하나 = 폴더 하나 (<분석 폴더 또는 TO-BE/.harness>/screens/<JSP 경로>/) ----------
-   분석 폴더 note-rN.md   라운드 N에서 쓴 분석 노트. 가장 최근에 통과한 것이 코드 작성 때 {{note}} 로 들어간다
-   TO-BE 쪽  handoff.md   BE 인계 문서 (BE가 쓰고 FE가 읽는다)
+   분석 폴더 note-rN.md   라운드 N에서 쓴 분석 노트 (6번 TO-BE 설계안의 API를 구현하는 것은 LLM에 맡긴다)
    같은 내용을 두 군데 두지 않는다: 라운드 폴더에는 노트 사본을 두지 않고 round.json 에 어떤 JSP를 했는지만 남긴다 */
 const screenRel = file => posix(path.normalize(String(file))).replace(/^\/+/, '');
 const screenDir = (tobe, file) => inside(learnPaths(tobe).screens, screenRel(file));
 const notePathOf = (asis, file, roundId) => path.join(inside(analysisPaths(asis).screens, screenRel(file)), `note-${roundId}.md`);
 /** 예전 위치(TO-BE)의 노트 — 옮길 때만 */
 const legacyNotePath = (tobe, file, roundId) => path.join(screenDir(tobe, file), `note-${roundId}.md`);
-const screenDocRel = (file, name) => `.harness/screens/${screenRel(file)}/${name}`;
 /** 파일 → 가장 최근에 통과한 노트의 라운드 id (라운드 목록은 최신이 앞) */
 const latestNoteRounds = rounds => {
   const m = {};
@@ -677,7 +675,7 @@ async function recommendFrom(summary, asis) {
   return m ? (await citedPaths(m[1], asis)).found.map(p => p.replace(/^\/+/, '')) : [];
 }
 
-/** 폴더의 .harness/ 밖 파일 상태 (walk 는 점으로 시작하는 폴더를 건너뛴다) — 분석 태스크가 AS-IS를, 코드 작성이 TO-BE를 어떻게 바꿨는지 보려고 */
+/** 폴더의 .harness/ 밖 파일 상태 (walk 는 점으로 시작하는 폴더를 건너뛴다) — 분석 태스크가 AS-IS를 바꾸지 않았는지 보려고 */
 async function tobeSnapshot(tobe) {
   const w = await walk(tobe, { limit: 20000 });
   return new Map(w.files.map(f => [f.rel, `${f.mtime}:${f.size}`]));
@@ -700,103 +698,19 @@ function restrictTools(argv) {
   return { argv: out, changed };
 }
 
-/** 화면 매핑 입력에서 이 JSP에 해당하는 줄 (왼쪽이 JSP 경로: "web/a.jsp → frontend/src/pages/a" / "=" / 탭) */
-function screenLines(map, file) {
-  const f = posix(file).replace(/^\/+/, '');
-  return String(map || '').split(/\r?\n/).filter(line => {
-    const t = line.trim(); if (!t || t.startsWith('#')) return false;
-    const left = t.split(/\s*(?:→|=>|->|=|\t|\s)\s*/)[0].replace(/^\/+/, '');
-    return left && (left === f || f.endsWith('/' + left));
-  }).join('\n');
-}
-
-/* ---------- 코드 작성 단계 기록 (TO-BE/.harness/migrated.json) ---------- */
-// 파일마다 { be: {at, jobId}, confirmed: at, fe: {at, jobId} }. BE 완료 → 사람이 확인 → FE 실행
-// 단계를 나누기 전 기록({at, jobId})은 legacy(한 번에 BE+FE)로 읽는다
-const PHASES = ['be', 'fe'];
-const handoffPath = (tobe, file) => path.join(screenDir(tobe, file), 'handoff.md');
-async function readCodeLog(tobe) {
-  const m = JSON.parse(await fs.readFile(learnPaths(tobe).migrated, 'utf8').catch(() => '{}'));
-  for (const [k, v] of Object.entries(m)) if (v && typeof v.at === 'number' && !v.be && !v.fe) m[k] = { legacy: { at: v.at, jobId: v.jobId } };
-  return m;
-}
-let migratedWrites = Promise.resolve();
-/** fn(log) 로 고치고 저장. 한 줄로 세워 동시 태스크가 서로 덮어쓰지 않게 */
-function updateCodeLog(tobe, fn) {
-  const L = learnPaths(tobe);
-  const run = migratedWrites.then(async () => {
-    const m = await readCodeLog(tobe);
-    const out = fn(m);
-    await fs.mkdir(L.harness, { recursive: true });
-    await fs.writeFile(L.migrated, JSON.stringify(m, null, 2));
-    return out;
-  });
-  migratedWrites = run.catch(() => {});
-  return run;
-}
-/** 단계 완료. BE를 다시 하면 확인은 풀린다(사람이 새 결과를 다시 봐야 FE를 돌릴 수 있게) */
-const markPhase = (tobe, file, jobId, phase) => updateCodeLog(tobe, m => {
-  const e = (m[posix(file)] ||= {});
-  e[phase] = { at: Date.now(), jobId };
-  if (phase === 'be') delete e.confirmed;
-}).catch(() => {});
-/** BE 확인 / 확인 취소. BE 완료 기록이 있는 파일만. 반환: 바뀐 파일 수와 건너뛴 파일 */
-const confirmBe = (tobe, files, on) => updateCodeLog(tobe, m => {
-  let changed = 0; const skipped = [];
-  for (const f of files.map(x => posix(String(x)))) {
-    const e = m[f];
-    if (!e?.be) { skipped.push(f); continue; }
-    if (on && !e.confirmed) { e.confirmed = Date.now(); changed++; }
-    if (!on && e.confirmed) { delete e.confirmed; changed++; }
-  }
-  return { changed, skipped };
-});
-/** 화면용: 파일 → { be, confirmed, fe, legacy } (시각만) */
-const codeStatus = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, {
-  ...(v.be && { be: v.be.at }), ...(v.confirmed && { confirmed: v.confirmed }), ...(v.fe && { fe: v.fe.at }), ...(v.legacy && { legacy: v.legacy.at }),
-}]));
-
-/** 파일별 분석 상태(콘솔 .profiles/<AS-IS별>) + 코드 작성 단계(TO-BE/.harness, TO-BE가 없으면 빈 값) */
-async function learnStatus(tobe, asis) {
+/** 파일별 분석 상태 (콘솔 .profiles/<AS-IS별>) */
+async function learnStatus(asis) {
   const rounds = await listRounds(asis);
   const files = {};
   for (const r of [...rounds].reverse()) for (const n of r.notes || []) if (n.ok) files[posix(n.file)] = { round: r.id, n: r.n };
-  const code = tobe ? codeStatus(await readCodeLog(tobe)) : {};
   return {
     rounds: rounds.length,
     pending: rounds.filter(r => r.status === 'pending').map(r => r.id),
     running: rounds.filter(r => r.status === 'running').map(r => r.id),
     files, learned: Object.keys(files).length,
-    // 이관됨 = FE까지 끝남(또는 단계를 나누기 전에 한 번에 이관). 단계별은 code
-    migrated: Object.fromEntries(Object.entries(code).filter(([, v]) => v.fe || v.legacy).map(([k, v]) => [k, v.fe ?? v.legacy])),
-    code,
     asisMismatch: rounds.some(r => asis && r.asis && path.resolve(r.asis) !== path.resolve(asis)),
     dir: asis ? posix(path.relative(DIR, analysisPaths(asis).root)) : '', // 분석 결과 폴더 (콘솔 기준)
   };
-}
-
-/** 퍼블리싱 화면 후보: BE 인계 문서 "## 4." → 분석 노트 "## 6." 의 퍼블리싱 줄에서 첫 백틱 경로. 실행 팝업이 빈칸을 미리 채우는 데 쓴다 */
-const firstTick = text => {
-  for (const m of String(text || '').matchAll(/`([^`\n]+)`/g)) {
-    const v = m[1].trim().replace(/^TO-BE:\s*/i, '').replace(/^\/+/, '');
-    if (v && !/^없음/.test(v) && /[\/.]/.test(v)) return v;
-  }
-  return '';
-};
-const section = (text, no) => String(text || '').match(new RegExp(`^##\\s*${no}\\.[^\\n]*\\n([\\s\\S]*?)(?=^##\\s*\\d+\\.|(?![\\s\\S]))`, 'm'))?.[1] ?? '';
-async function screenHints(asis, tobe, files) {
-  const noteRounds = latestNoteRounds(await listRounds(asis));
-  const out = {};
-  for (const f of files.slice(0, 2000).map(x => posix(String(x)))) {
-    const handoff = tobe ? await fs.readFile(handoffPath(tobe, f), 'utf8').catch(() => '') : '';
-    let hint = firstTick(section(handoff, 4)), from = 'handoff';
-    if (!hint && noteRounds[f]) {
-      const note = await fs.readFile(notePathOf(asis, f, noteRounds[f]), 'utf8').catch(() => '');
-      hint = firstTick(section(note, 6).split(/\r?\n/).filter(l => l.includes('퍼블리싱')).join('\n')); from = 'note';
-    }
-    if (hint) out[f] = { path: hint, from };
-  }
-  return out;
 }
 
 async function roundDetail(asis, id) {
@@ -876,8 +790,8 @@ function logLine(job, t, s, l) {
   t.ws?.write(`[${s}] ${l}\n`);
   emit(job, { type: 'log', tid: t.id, s, l });
 }
-/** 하네스 실행 위치: 분석(전체 구조·JSP)은 콘솔의 AS-IS별 폴더(프로필·노트를 쓰는 곳), 코드 작성은 설정(TO-BE 또는 AS-IS) */
-const runCwd = c => c.kind === 'analyze' ? profilePaths(c.asis).dir : c.kind === 'learn' ? analysisPaths(c.asis).root : c.cwd === 'asis' ? c.asis : c.tobe;
+/** 하네스 실행 위치: 콘솔의 AS-IS별 폴더(프로필·노트를 쓰는 곳). AS-IS·TO-BE는 명령의 --add-dir 등으로 읽는다 */
+const runCwd = c => c.kind === 'analyze' ? profilePaths(c.asis).dir : analysisPaths(c.asis).root;
 
 /** run: platform.mjs 의 resolveCommand / shellCommand 결과 */
 function runProc(job, t, run, cwd, input, timeoutMin) {
@@ -909,10 +823,7 @@ async function runTask(job, t) {
   const P = profilePaths(c.asis);
   const vars = { asis: c.asis, tobe: c.tobe, file: t.file, fileAbs: path.join(c.asis, t.file), name: path.basename(t.file).replace(/\.[^.]+$/, ''), rules: [String(c.rules || '').trim(), job.rulesText || ''].filter(Boolean).join('\n\n'), context: [c.context || '', scopeNote(c.scanDirs)].filter(Boolean).join('\n\n'), profile: job.profileText || '', harness: DIR, role: learn ? t.role : c.kind,
     // 모드마다 쓰지 않는 치환자도 빈 값으로 알고 있게 (알 수 없는 치환자 경고는 진짜 오타에만)
-    note: '', reference: '', screen: '', notePath: '', notes: '', proposedPath: '', summaryPath: '', profilePath: '', fingerprint: '',
-    phase: c.phase || '', handoffPath: '', handoff: '', archive: '', archiveOutPath: '', archiveDescPath: '' };
-  const migrate = c.kind === 'migrate';
-  if (migrate) logLine(job, t, 'sys', c.phase === 'fe' ? '코드 작성 FE 단계: 확인된 backend + BE 인계 문서로 frontend 작성' : '코드 작성 BE 단계: backend + BE 인계 문서 작성 (frontend는 확인 후 FE 단계에서)');
+    notePath: '', notes: '', proposedPath: '', summaryPath: '', profilePath: '', fingerprint: '', archive: '', archiveDescPath: '' };
   logLine(job, t, 'sys', `LLM: ${c.llm}`);
   if (c.scanDirs?.length) logLine(job, t, 'sys', `주 대상 폴더: ${c.scanDirs.join(', ')} — 같은 이름 파일 구분 안내를 컨텍스트에 넣음`);
   if (c.ruleFiles?.length) logLine(job, t, 'sys', `규칙 파일: ${c.ruleFiles.map(r => `${r.label} (${r.files}개)`).join(', ')} · ${c.ruleChars}자${c.ruleSkipped ? ` · 건너뜀 ${c.ruleSkipped}개(크기·형식)` : ''}`);
@@ -920,7 +831,7 @@ async function runTask(job, t) {
   if (learn && t.role === 'merge') prompt = c.mergePrompt;
   const uses = k => c.command.includes(`{{${k}}}`) || prompt.includes(`{{${k}}}`);
   const unknown = new Set();
-  let snap = null, learnOut = null, codeOut = null, arch = null;
+  let snap = null, learnOut = null, arch = null;
   try {
     if (analyze) {
       // 1) 코드로 지문 추출 → 2) LLM이 프로필 작성 → 3) 코드로 검증
@@ -935,13 +846,12 @@ async function runTask(job, t) {
       Object.assign(vars, { file: '.', fileAbs: c.asis, name: 'asis-profile', fingerprint: fp.md, profilePath: P.profile });
     } else {
       logLine(job, t, 'sys', !c.useProfile ? '프로필: 사용 안 함'
-        : !c.profile ? '프로필: 없음 — "AS-IS 분석"을 먼저 실행하면 프레임워크에 맞춰 이관합니다'
+        : !c.profile ? '프로필: 없음 — "전체 구조 분석"을 먼저 실행하면 프레임워크에 맞춰 따라갑니다'
         : `프로필: ${c.profile.rel} ${c.profile.chars}자 포함${c.profile.ok === false ? ' ⚠ 검증 실패 상태' : ''}${c.profile.asisMatches ? '' : ' ⚠ 다른 AS-IS 경로로 분석한 프로필'}`);
       // 템플릿이 {{profile}}을 직접 쓰지 않으면 컨텍스트에 붙여 모든 실행에 강제로 들어가게 한다
       if (vars.profile && !uses('profile')) vars.context = [vars.context.trim(), `# AS-IS 프레임워크 프로필 (하네스 자동 포함 — 여기 적힌 호출 흐름과 의존성 찾는 법을 따른다)\n${vars.profile}`].filter(Boolean).join('\n\n');
     }
     if (learn) learnOut = await prepareLearnTask(job, t, vars);
-    else if (!analyze) codeOut = await prepareMigrateTask(job, t, vars);
     if (learn && learnOut.skip) { t.exitCode = 1; throw Object.assign(new Error(learnOut.skip), { quiet: true }); }
     arch = !analyze ? await prepareArchive(job, t, vars, learnOut) : null;
 
@@ -950,18 +860,9 @@ async function runTask(job, t) {
     if (vars.context.trim() && !uses('context')) vars.prompt = `# 프로젝트 컨텍스트\n${vars.context}\n\n${vars.prompt}`;
     // {{rules}}를 안 쓰는 템플릿이면 규칙은 프롬프트 끝에 붙인다
     if (vars.rules.trim() && !uses('rules')) vars.prompt = `${vars.prompt}\n\n# 공통 규칙\n${vars.rules}`;
-    // 아카이브: 이 화면이 쓰는 공통 항목(템플릿에 {{archive}} 가 없으면 끝에), 코드 작성은 TO-BE 대응 기록 안내, 학습 종합은 설명 요청
+    // 아카이브: 이 화면이 쓰는 공통 항목(템플릿에 {{archive}} 가 없으면 끝에), 학습 종합은 설명 요청
     if (vars.archive && !uses('archive')) vars.prompt = `${vars.prompt}\n\n# 아카이브 — 이 화면이 쓰는 공통 항목\n${vars.archive}`;
-    if (arch?.outPath && !uses('archiveOutPath')) vars.prompt = `${vars.prompt}\n\n${ARCHIVE_OUT_GUIDE(arch.outPath)}`;
     if (arch?.descPath && !uses('archiveDescPath')) vars.prompt = `${vars.prompt}\n\n${ARCHIVE_DESC_GUIDE(arch.descPath, arch.candidates)}`;
-    // 코드 작성: 분석 노트·기준 구현·퍼블리싱 화면도 템플릿에 자리가 없으면 끝에 붙인다
-    if (migrate) {
-      for (const [k, title] of [['reference', '기준 구현'], ['screen', '퍼블리싱 화면'], ['note', '이 화면의 분석 노트 (분석 단계에서 만든 것)'], ['handoff', 'BE 인계 문서 (API·타입·화면 동작)']]) {
-        if (vars[k]?.trim() && !uses(k)) vars.prompt = `${vars.prompt}\n\n# ${title}\n${vars[k]}`;
-      }
-      // BE 템플릿에 인계 문서 경로가 없으면 형식 검사에서 떨어지므로 쓸 곳을 알려 준다
-      if (c.phase !== 'fe' && !uses('handoffPath')) vars.prompt = `${vars.prompt}\n\n# BE 인계 문서\n이 경로에 쓴다(섹션 ## 1. API / ## 2. 타입 / ## 3. 화면 동작 / ## 4. 퍼블리싱 화면 / ## 5. TODO·미확인): ${vars.handoffPath}`;
-    }
 
     // 프롬프트 크기: 길이로 막지 않고 알려만 준다. 로컬·프록시 LLM이면 컨텍스트가 모자랄 수 있다고 경고
     const sent = vars.prompt + (uses('context') ? vars.context : '');
@@ -980,7 +881,6 @@ async function runTask(job, t) {
       logLine(job, t, 'sys', r.changed ? `분석 태스크: 허용 도구를 ${LEARN_TOOLS} 로 제한` : `분석 태스크: 명령에 --allowedTools 가 없어 도구 제한을 못 했습니다 — 실행 후 .harness/ 밖 변경을 검사합니다`);
       snap = await tobeSnapshot(c.asis);
     }
-    if (migrate) snap = await tobeSnapshot(c.tobe);
     // 분석은 콘솔의 프로필 폴더에서 실행: 하네스가 자기 작업 폴더 안에 프로필을 쓰고, AS-IS는 명령의 --add-dir 등으로 읽는다
     const cwd = runCwd(c);
     let input = c.stdin ? vars.prompt : null;
@@ -999,15 +899,6 @@ async function runTask(job, t) {
     t.exitCode = await runProc(job, t, run, cwd, input, c.timeoutMin);
     if (!t.stopped && t.exitCode === 0 && analyze) t.verifyCode = await checkProfile(job, t);
     else if (!t.stopped && t.exitCode === 0 && learn) t.verifyCode = await checkLearnTask(job, t, learnOut, snap);
-    if (!t.stopped && t.exitCode === 0 && migrate) {
-      await reportCodeChanges(job, t, snap);
-      if (c.phase !== 'fe') t.verifyCode = await checkHandoff(job, t, codeOut);
-    }
-    if (!t.stopped && t.exitCode === 0 && !analyze && !learn && !t.verifyCode && c.verify?.trim()) {
-      const cmd = fill(c.verify, vars);
-      logLine(job, t, 'sys', `검증: ${cmd}`);
-      t.verifyCode = await runProc(job, t, shellCommand(cmd, job.env), c.tobe, null, c.timeoutMin);
-    }
   } catch (e) { logLine(job, t, 'err', e.message); t.exitCode = t.exitCode ?? -1; }
   // 분석이 새 프로필을 못 만들었으면 이전 것을 되살린다
   if (analyze && !(await fs.stat(P.profile).catch(() => null)) && await fs.rename(P.prev, P.profile).then(() => true, () => false)) logLine(job, t, 'sys', '새 프로필이 없어 이전 프로필을 되살렸습니다');
@@ -1015,11 +906,6 @@ async function runTask(job, t) {
   t.status = t.stopped ? 'stopped' : t.exitCode !== 0 ? 'failed' : t.verifyCode !== null && t.verifyCode !== 0 ? 'verify-failed' : 'done';
   t.endedAt = Date.now();
   if (learn && t.role === 'file') await recordNote(job, t, learnOut);
-  if (migrate && t.status === 'done' && arch?.outPath) await recordArchiveTobe(job, t, arch);
-  if (migrate && t.status === 'done') {
-    await markPhase(c.tobe, t.file, job.id, c.phase);
-    logLine(job, t, 'sys', c.phase === 'fe' ? '✔ FE 완료로 기록' : '✔ BE 완료로 기록 — 인계 문서와 backend를 확인하고 "BE 확인"을 누르면 FE를 실행할 수 있습니다');
-  }
   logLine(job, t, 'sys', `종료: ${t.status} (exit ${t.exitCode}${t.verifyCode !== null ? `, 검증 ${t.verifyCode}` : ''}, ${((t.endedAt - t.startedAt) / 1000).toFixed(1)}s)`);
   t.ws.end(); t.ws = null;
   emitTask(job, t); saveJob(job);
@@ -1029,12 +915,6 @@ async function runTask(job, t) {
 const LOCAL_PROMPT_WARN = 24000;
 
 /* ---------- 아카이브 (server/archive.mjs) ---------- */
-const archiveOutRel = file => `.harness/archive/out/${posix(path.normalize(file))}.json`;
-const ARCHIVE_OUT_GUIDE = p => `# 아카이브 TO-BE 대응 기록
-이번에 TO-BE에 만들었거나 이미 있던 것을 재사용한 것 중 위 아카이브 항목에 대응하는 것을 이 파일에 JSON 배열로 쓴다 (없으면 []): ${p}
-[{"key": "api:/pm/woComplete.do", "tobe": "POST /api/pm/work-orders/{woNo}/complete — WorkOrderController.complete", "where": "backend/src/main/java/…/WorkOrderController.java"}]
-- key 는 api:·sql:·rfc:·js: 뒤에 아카이브에 적힌 이름 그대로
-- tobe 는 다른 화면이 재사용할 때 알아야 할 이름·시그니처, where 는 TO-BE 기준 경로`;
 const ARCHIVE_DESC_GUIDE = (p, list) => `# 아카이브 설명 (선택)
 아래는 이번 라운드 화면들이 쓰는 공통 항목 중 아직 설명이 없는 것이다. 노트에서 확실히 알게 된 항목만 이 파일에 JSON 객체로 쓴다: ${p}
 {"api:/pm/woComplete.do": {"desc": "작업지시 완료 처리 후 설비 상태를 가동으로 되돌린다", "params": {"woNo": "작업지시 번호"}}}
@@ -1047,12 +927,12 @@ async function ensureArchive(asis) {
   return (await loadArchive(asis)) || buildArchive(asis).then(async a => { await saveArchive(asis, a); return a; });
 }
 
-/** 태스크마다: 이 화면 흐름에 걸린 항목을 {{archive}} 로. 설명·TO-BE 대응은 태스크 시작 시점 최신 (같은 작업의 앞 태스크가 남긴 것 포함) */
+/** 태스크마다: 이 화면 흐름에 걸린 항목을 {{archive}} 로. 설명은 태스크 시작 시점 최신 */
 async function prepareArchive(job, t, vars, learnOut) {
   const c = job.config, a = job.archive;
   if (!a) return null;
   const learnMerge = c.kind === 'learn' && t.role === 'merge';
-  const [desc, tobe] = await Promise.all([readDesc(c.asis), readTobeMap(c.tobe)]);
+  const desc = await readDesc(c.asis);
   if (learnMerge) {
     const files = (job.round?.notes || []).filter(n => n.ok).map(n => n.file);
     const candidates = descCandidates(a, files, desc);
@@ -1064,33 +944,11 @@ async function prepareArchive(job, t, vars, learnOut) {
     logLine(job, t, 'sys', `아카이브 설명 요청: 공통 항목 ${candidates.length}개 → rounds/${job.round.id}/archive-desc.json (승인할 때 반영)`);
     return { descPath, candidates };
   }
-  const md = archiveMarkdown(a, t.file, { desc, tobe });
+  const md = archiveMarkdown(a, t.file, { desc });
   vars.archive = md.text;
   if (!md.count) { logLine(job, t, 'sys', '아카이브: 이 화면이 쓰는 공통 항목을 찾지 못함'); return null; }
-  logLine(job, t, 'sys', `아카이브: 이 화면이 쓰는 항목 ${md.count}개 포함 (${md.text.length}자${md.reuse ? ` · TO-BE에 이미 있는 것 ${md.reuse}개` : ''})`);
-  if (c.kind !== 'migrate') return { count: md.count };
-  const outPath = inside(c.tobe, archiveOutRel(t.file));
-  await fs.mkdir(path.dirname(outPath), { recursive: true });
-  await fs.rm(outPath, { force: true });
-  vars.archiveOutPath = outPath;
-  return { count: md.count, outPath };
-}
-
-/** 코드 작성 태스크가 남긴 TO-BE 대응을 TO-BE/.harness/archive-tobe.json 에 합친다. 형식이 틀려도 태스크는 실패로 보지 않는다 */
-async function recordArchiveTobe(job, t, arch) {
-  const c = job.config;
-  const r = await readJsonOut(arch.outPath);
-  if (r.missing) { logLine(job, t, 'sys', `⚠ 아카이브 TO-BE 대응 기록이 없습니다: ${archiveOutRel(t.file)}`); return; }
-  if (r.error || !Array.isArray(r.data)) { logLine(job, t, 'sys', `⚠ 아카이브 TO-BE 대응 기록을 읽지 못했습니다 (${r.error || '배열이 아님'})`); return; }
-  const ok = [], unknown = [];
-  for (const e of r.data) {
-    const key = String(e?.key || ''), tobe = String(e?.tobe || '').trim();
-    if (!key || !tobe) continue;
-    (hasItem(job.archive, key) ? ok : unknown).push({ key, tobe: tobe.slice(0, 500), where: String(e.where || '').slice(0, 300) });
-  }
-  // 같은 대응을 다시 적었으면(재사용) 처음 만든 화면 기록을 남긴다
-  if (ok.length) await updateTobeMap(c.tobe, m => { for (const e of ok) if (m[e.key]?.tobe !== e.tobe) m[e.key] = { tobe: e.tobe, where: e.where, file: t.file, phase: c.phase, jobId: job.id, at: Date.now() }; });
-  logLine(job, t, 'sys', `아카이브 TO-BE 대응 ${ok.length}개 기록${ok.length ? ': ' + ok.map(e => e.key).slice(0, 6).join(', ') + (ok.length > 6 ? ' …' : '') : ''}${unknown.length ? ` · 아카이브에 없는 키 ${unknown.length}개 무시 (${unknown.slice(0, 3).map(e => e.key).join(', ')})` : ''}`);
+  logLine(job, t, 'sys', `아카이브: 이 화면이 쓰는 항목 ${md.count}개 포함 (${md.text.length}자)`);
+  return { count: md.count };
 }
 
 /** 학습 종합이 쓴 설명 제안 검사. 승인할 때 반영한다 */
@@ -1122,62 +980,11 @@ async function applyArchiveDesc(asis, r) {
   });
 }
 
-/** 화면용: 정적 아카이브 + 설명 + TO-BE 대응 */
-async function archiveView(asis, tobe) {
+/** 화면용: 정적 아카이브 + 설명 */
+async function archiveView(asis) {
   const a = path.resolve(asis);
-  const [archive, desc, tobeMap] = await Promise.all([loadArchive(a), readDesc(a), readTobeMap(tobe ? path.resolve(tobe) : '')]);
-  return { exists: !!archive, archive, desc, tobe: tobeMap };
-}
-
-/** 코드 작성: {{note}} {{reference}} {{screen}} */
-async function prepareMigrateTask(job, t, vars) {
-  const c = job.config;
-  job.noteRounds ||= latestNoteRounds(await listRounds(c.asis));
-  const noteRound = job.noteRounds[posix(t.file)];
-  vars.note = noteRound ? await fs.readFile(notePathOf(c.asis, t.file, noteRound), 'utf8').catch(() => '') : '';
-  vars.reference = String(c.reference || '').trim();
-  vars.screen = screenLines(c.screenMap, t.file);
-  logLine(job, t, 'sys', vars.note ? `분석 노트 포함: ${path.relative(DIR, notePathOf(c.asis, t.file, noteRound))} (${vars.note.length}자)` : '분석 노트: 없음 — 프로필만으로 이관합니다');
-  if (vars.reference) logLine(job, t, 'sys', `기준 구현: ${vars.reference.split(/\r?\n/).filter(Boolean).length}줄`);
-  logLine(job, t, 'sys', vars.screen ? `화면 매핑: ${vars.screen.replace(/\n/g, ' / ')}` : '화면 매핑: 없음 — 규칙대로 퍼블리싱 화면을 찾습니다');
-  const hp = handoffPath(c.tobe, t.file), shown = screenDocRel(t.file, 'handoff.md');
-  vars.handoffPath = hp;
-  const before = await fs.stat(hp).catch(() => null);
-  if (c.phase === 'fe') {
-    vars.handoff = before ? await fs.readFile(hp, 'utf8') : '';
-    if (!vars.handoff.trim()) throw new Error(`BE 인계 문서가 없습니다: ${shown} — BE를 먼저 실행하세요`);
-    logLine(job, t, 'sys', `BE 인계 문서 포함: ${shown} (${vars.handoff.length}자)`);
-  } else {
-    await fs.mkdir(path.dirname(hp), { recursive: true });
-    logLine(job, t, 'sys', `BE 인계 문서 쓸 곳: ${shown}${before ? ' (이전 것이 있음 — 이번 실행이 새로 써야 통과)' : ''}`);
-  }
-  return { handoffPath: hp, shown, before: before?.mtimeMs ?? null };
-}
-
-/** BE 단계: 인계 문서가 이번 실행에서 쓰였고 형식·근거 경로가 맞는지. 0이면 통과 */
-async function checkHandoff(job, t, out) {
-  const c = job.config;
-  const st = await fs.stat(out.handoffPath).catch(() => null);
-  if (!st) { logLine(job, t, 'err', `✗ BE 인계 문서가 만들어지지 않았습니다: ${out.shown}`); return 1; }
-  if (out.before != null && st.mtimeMs <= out.before) { logLine(job, t, 'err', `✗ BE 인계 문서가 이번 실행에서 바뀌지 않았습니다: ${out.shown}`); return 1; }
-  const v = await validateHandoff(await fs.readFile(out.handoffPath, 'utf8'), c.asis, c.tobe);
-  logLine(job, t, 'sys', `인계 문서 검증: ${v.chars}자 · 근거 경로 ${v.found}/${v.cited}개 확인 (TO-BE ${v.tobeFound ?? 0}개)`);
-  v.errors.forEach(e => logLine(job, t, 'err', `✗ ${e}`));
-  v.warnings.forEach(w => logLine(job, t, 'sys', `⚠ ${w}`));
-  if (v.ok) logLine(job, t, 'sys', `✔ 인계 문서 통과: ${out.shown}`);
-  return v.ok ? 0 : 1;
-}
-
-/** 코드 작성: 바뀐 TO-BE 파일 목록. 이번 단계가 아닌 쪽(BE→frontend/, FE→backend/)을 건드렸으면 경고 */
-async function reportCodeChanges(job, t, snap) {
-  if (!snap) return;
-  const c = job.config;
-  const changed = snapshotDiff(snap, await tobeSnapshot(c.tobe));
-  const busy = (c.concurrency || 1) > 1 ? ' (동시 실행 중이면 다른 태스크가 바꾼 것도 섞입니다)' : '';
-  logLine(job, t, 'sys', `바뀐 TO-BE 파일 ${changed.length}개${changed.length ? ': ' + changed.slice(0, 12).join(', ') + (changed.length > 12 ? ' …' : '') : ''}${busy}`);
-  const other = c.phase === 'fe' ? 'backend/' : 'frontend/';
-  const wrong = changed.filter(f => f.startsWith(other));
-  if (wrong.length) logLine(job, t, 'sys', `⚠ ${c.phase === 'fe' ? 'FE' : 'BE'} 단계가 ${other} 파일을 바꿨습니다 (${wrong.length}개): ${wrong.slice(0, 8).join(', ')} — 확인하세요`);
+  const [archive, desc] = await Promise.all([loadArchive(a), readDesc(a)]);
+  return { exists: !!archive, archive, desc };
 }
 
 /** 학습: 파일 태스크는 노트 경로, 종합 태스크는 성공한 노트 목록·개정안·요약 경로 */
@@ -1238,7 +1045,7 @@ async function recordNote(job, t, out) {
   const c = job.config, r = job.round;
   const n = r.notes.find(x => x.file === t.file) || (r.notes.push({ file: t.file }), r.notes.at(-1));
   Object.assign(n, { ok: t.status === 'done', status: t.status, validation: out?.validation ?? null, at: Date.now() });
-  if (n.ok) logLine(job, t, 'sys', `분석 노트 저장: ${path.relative(DIR, notePathOf(c.asis, t.file, r.id))} (코드 작성 때 {{note}}로 들어갑니다)`);
+  if (n.ok) logLine(job, t, 'sys', `분석 노트 저장: ${path.relative(DIR, notePathOf(c.asis, t.file, r.id))}`);
   await writeRound(c.asis, r);
 }
 
@@ -1251,7 +1058,7 @@ async function checkProfile(job, t) {
   logLine(job, t, 'sys', `프로필 검증: ${v.chars}자 · 근거 경로 ${v.found}/${v.cited}개 확인`);
   v.errors.forEach(e => logLine(job, t, 'err', `✗ ${e}`));
   v.warnings.forEach(w => logLine(job, t, 'sys', `⚠ ${w}`));
-  if (v.ok) logLine(job, t, 'sys', `✔ 프로필 통과 — 이후 이관 실행마다 자동으로 포함됩니다 (${P.rel})`);
+  if (v.ok) logLine(job, t, 'sys', `✔ 프로필 통과 — 이후 JSP 분석마다 자동으로 포함됩니다 (${P.rel})`);
   await fs.writeFile(P.meta, JSON.stringify({ asis: c.asis, createdAt: Date.now(), jobId: job.id, llm: c.llm, validation: v }, null, 2));
   return v.ok ? 0 : 1;
 }
@@ -1282,25 +1089,23 @@ async function finishRound(job) {
 }
 
 async function createJob(body) {
-  const kind = ['analyze', 'learn'].includes(body.kind) ? body.kind : 'migrate';
+  // 이 콘솔은 분석까지만: 전체 구조 분석(analyze) · JSP 분석 라운드(learn)
+  const kind = body.kind === 'analyze' ? 'analyze' : body.kind === 'learn' ? 'learn' : null;
+  if (!kind) throw new Error('작업 종류는 analyze·learn 중 하나입니다');
   const c = {
     asis: path.resolve(String(body.asis || '')), tobe: body.tobe ? path.resolve(String(body.tobe)) : '',
-    command: String(body.command || ''), stdin: !!body.stdin, cwd: body.cwd === 'asis' ? 'asis' : 'tobe',
-    prompt: String(body.prompt || ''), rules: String(body.rules || ''), context: String(body.context || ''), verify: String(body.verify || ''), llm: '',
+    command: String(body.command || ''), stdin: !!body.stdin,
+    prompt: String(body.prompt || ''), rules: String(body.rules || ''), context: String(body.context || ''), llm: '',
     concurrency: Number(body.concurrency) || 1, timeoutMin: Number(body.timeoutMin) || 0,
     kind, useProfile: body.useProfile !== false, profile: null,
-    reference: String(body.reference || ''), screenMap: String(body.screenMap || ''),
     scanDirs: [],
-    // 코드 작성 단계: be(backend + 인계 문서) → 사람 확인 → fe(frontend)
-    ...(kind === 'migrate' && { phase: body.phase === 'fe' ? 'fe' : 'be' }),
   };
   const analyze = kind === 'analyze', learn = kind === 'learn';
-  if (analyze) Object.assign(c, { concurrency: 1, verify: '' });
-  // 학습: TO-BE에서 실행(결과는 .harness/ 아래), 검증 명령 없음. 프롬프트는 파일별·종합 두 개
-  if (learn) Object.assign(c, { cwd: 'tobe', verify: '', prompt: String(body.filePrompt || ''), mergePrompt: String(body.mergePrompt || ''), mergeOnly: !!body.roundId });
-  if (learn ? (!c.mergeOnly && !c.prompt.trim()) || !c.mergePrompt.trim() : !c.prompt.trim()) throw new Error(analyze ? '분석 프롬프트가 비어 있습니다' : learn ? 'JSP 분석 프롬프트(파일별·종합)가 비어 있습니다' : '프롬프트 템플릿이 비어 있습니다');
+  if (analyze) c.concurrency = 1;
+  // JSP 분석: 프롬프트는 파일별·종합 두 개
+  if (learn) Object.assign(c, { prompt: String(body.filePrompt || ''), mergePrompt: String(body.mergePrompt || ''), mergeOnly: !!body.roundId });
+  if (learn ? (!c.mergeOnly && !c.prompt.trim()) || !c.mergePrompt.trim() : !c.prompt.trim()) throw new Error(analyze ? '분석 프롬프트가 비어 있습니다' : 'JSP 분석 프롬프트(파일별·종합)가 비어 있습니다');
   if (!body.asis || !(await fs.stat(c.asis).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
-  if (!analyze && !learn && !c.tobe) throw new Error('TO-BE 경로를 입력하세요');
   if (c.tobe === c.asis) throw new Error('TO-BE는 AS-IS와 달라야 합니다');
   c.scanDirs = await resolveScanDirs(c.asis, body.scanDirs);
   tokenize(c.command);
@@ -1316,16 +1121,10 @@ async function createJob(body) {
     if (learn && files.length > LEARN_MAX_FILES) throw new Error(`JSP 분석은 한 번에 ${LEARN_MAX_FILES}개까지 고를 수 있습니다 (권장 5개 이하, 지금 ${files.length}개)`);
   }
   if (!analyze) files.forEach(f => inside(c.asis, f));
-  // FE는 BE 확인된 파일만. 확인 전에 FE를 돌리면 확인 안 된 API 위에 화면을 짓게 된다
-  if (c.phase === 'fe') {
-    const log = await readCodeLog(c.tobe);
-    const notReady = files.filter(f => !log[posix(f)]?.confirmed);
-    if (notReady.length) throw new Error(`FE는 "BE 확인"된 파일만 실행할 수 있습니다. 확인 안 된 파일 ${notReady.length}개: ${notReady.slice(0, 5).join(', ')}${notReady.length > 5 ? ' …' : ''}`);
-  }
-  // 결과 파일 탭이 보는 폴더: 이관은 TO-BE, 분석(전체 구조·JSP)은 콘솔의 AS-IS별 폴더
-  c.outDir = analyze || learn ? analysisPaths(c.asis).root : c.tobe;
-  if (!analyze) { await migrateOldLayout(c.tobe); await moveAnalysis(c.asis, c.tobe); }
-  if (analyze || learn) await registerAsis(c.asis); // .profiles/index.json 에 AS-IS → 폴더 기록
+  // 결과 파일 탭이 보는 폴더: 콘솔의 AS-IS별 폴더
+  c.outDir = analysisPaths(c.asis).root;
+  if (learn) { await migrateOldLayout(c.tobe); await moveAnalysis(c.asis, c.tobe); }
+  await registerAsis(c.asis); // .profiles/index.json 에 AS-IS → 폴더 기록
   await fs.mkdir(c.outDir, { recursive: true });
   // 프로필도 env처럼 작업 생성 시점 내용으로 고정. 본문은 크니 jobMeta(config)에는 요약만
   let profileText = '';
@@ -1333,7 +1132,7 @@ async function createJob(body) {
     const p = await readProfile(c.asis, c.tobe);
     if (p.exists && p.text.trim()) { profileText = p.text; c.profile = { rel: p.rel, chars: p.text.length, ok: p.validation?.ok ?? null, asisMatches: p.asisMatches }; }
   }
-  // 아카이브: 이관·학습은 화면별 공통 항목을 넣는다. 없으면 이때 만든다(정적 추출)
+  // 아카이브: JSP 분석은 화면별 공통 항목을 넣는다. 없으면 이때 만든다(정적 추출)
   let archive = null;
   if (!analyze) {
     archive = await ensureArchive(c.asis).catch(() => null);
@@ -1374,7 +1173,7 @@ async function createJob(body) {
 }
 
 /* ---------- 문서 팝업 (GET/PUT /api/doc) ---------- */
-// root: tobe(TO-BE 아래, 주로 .harness/) | analysis(콘솔 .profiles/<AS-IS별>/ — 분석 노트·라운드) | profile(콘솔 .profiles/<AS-IS별>/) | asis(AS-IS 파일, 읽기 전용) | file(규칙 파일 절대 경로, 읽기 전용)
+// root: tobe(TO-BE 파일, 읽기 전용) | analysis(콘솔 .profiles/<AS-IS별>/ — 분석 노트·라운드) | profile(콘솔 .profiles/<AS-IS별>/) | asis(AS-IS 파일, 읽기 전용) | file(규칙 파일 절대 경로, 읽기 전용)
 const DOC_MAX = 1e6;
 async function docTarget(q) {
   const root = ['tobe', 'analysis', 'profile', 'asis'].includes(q.root) ? q.root : 'tobe';
@@ -1387,7 +1186,6 @@ async function docTarget(q) {
   const r = posix(path.relative(base, abs));
   const md = /\.md$/i.test(abs);
   if (root === 'profile') editable = md && r === 'asis-profile.md';
-  if (root === 'tobe') editable = md && r.startsWith('.harness/'); // BE 인계 문서 등
   if (root === 'analysis' && md) {
     // 편집 가능: 분석 노트. 읽기 전용: 라운드 폴더 문서(분석 요약·기준 프로필 사본). 개정안은 승인 대기일 때만
     const m = r.match(/^rounds\/(r\d+)\/(.+)$/);
@@ -1557,20 +1355,11 @@ async function route(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/help/ask') return askHelp(await readBody(req), res);
   if (req.method === 'GET' && url.pathname === '/api/estimate') {
     const g = k => url.searchParams.get(k) || '';
-    if (!['analyze', 'learn', 'migrate'].includes(g('kind'))) throw new Error('kind 는 analyze·learn·migrate 중 하나');
-    return estimateTimes({ kind: g('kind'), phase: g('phase'), command: g('command'), llm: g('llm') });
+    if (!['analyze', 'learn'].includes(g('kind'))) throw new Error('kind 는 analyze·learn 중 하나');
+    return estimateTimes({ kind: g('kind'), command: g('command'), llm: g('llm') });
   }
   if (req.method === 'GET' && url.pathname === '/api/jobs') return [...jobs.values()].map(j => ({ id: j.id, createdAt: j.createdAt, status: j.status, kind: j.config.kind, count: j.tasks.length }));
-  if (req.method === 'POST' && url.pathname === '/api/jobs') return createJob({ ...(await readBody(req)), kind: 'migrate' });
   if (req.method === 'POST' && url.pathname === '/api/analyze') return createJob({ ...(await readBody(req)), kind: 'analyze' });
-  // 코드 작성: BE 확인 / 확인 취소 (FE 실행 허용)
-  if (req.method === 'POST' && url.pathname === '/api/code/confirm') {
-    const b = await readBody(req);
-    if (!b.tobe) throw new Error('TO-BE 경로를 입력하세요');
-    const files = Array.isArray(b.files) ? b.files.map(String) : [];
-    if (!files.length) throw new Error('대상 파일을 선택하세요');
-    return confirmBe(path.resolve(String(b.tobe)), files, b.on !== false);
-  }
   if (req.method === 'GET' && url.pathname === '/api/profile') {
     const asis = url.searchParams.get('asis'); const tobe = url.searchParams.get('tobe');
     if (!asis) throw new Error('AS-IS 경로를 입력하세요');
@@ -1584,14 +1373,14 @@ async function route(req, res, url) {
   // 아카이브: 보기 / 다시 만들기 / 설명 고치기
   if (req.method === 'GET' && url.pathname === '/api/archive') {
     const asis = url.searchParams.get('asis'); if (!asis) throw new Error('AS-IS 경로를 입력하세요');
-    return archiveView(asis, url.searchParams.get('tobe') || '');
+    return archiveView(asis);
   }
   if (req.method === 'POST' && url.pathname === '/api/archive/build') {
     const b = await readBody(req);
     const asis = path.resolve(String(b.asis || ''));
     if (!b.asis || !(await fs.stat(asis).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
     await saveArchive(asis, await buildArchive(asis));
-    return archiveView(asis, String(b.tobe || ''));
+    return archiveView(asis);
   }
   if (req.method === 'PUT' && url.pathname === '/api/archive/desc') {
     const b = await readBody(req);
@@ -1607,16 +1396,11 @@ async function route(req, res, url) {
 
   // JSP 분석
   if (req.method === 'POST' && url.pathname === '/api/learn') return createJob({ ...(await readBody(req)), kind: 'learn', roundId: undefined });
-  // 분석 결과는 콘솔 .profiles/<AS-IS별>/ 에 있다. TO-BE는 코드 작성 기록용(없어도 됨) — 예전 위치(TO-BE·AS-IS/.harness)의 분석은 이때 옮긴다
+  // 분석 결과는 콘솔 .profiles/<AS-IS별>/ 에 있다. TO-BE는 참고용(없어도 됨) — 예전 위치(TO-BE·AS-IS/.harness)의 분석은 이때 옮긴다
   const asisOf = v => { if (!v) throw new Error('AS-IS 경로를 입력하세요'); return path.resolve(String(v)); };
   const asisQ = async () => { const a = asisOf(url.searchParams.get('asis')), t = url.searchParams.get('tobe'); await moveAnalysis(a, t ? path.resolve(t) : ''); return a; };
-  const tobeOpt = v => (v ? path.resolve(String(v)) : '');
   if (req.method === 'GET' && url.pathname === '/api/learn/rounds') return listRounds(await asisQ());
-  if (req.method === 'GET' && url.pathname === '/api/learn/status') return learnStatus(tobeOpt(url.searchParams.get('tobe')), await asisQ());
-  if (req.method === 'POST' && url.pathname === '/api/screens/hints') {
-    const b = await readBody(req);
-    return screenHints(asisOf(b.asis), tobeOpt(b.tobe), Array.isArray(b.files) ? b.files : []);
-  }
+  if (req.method === 'GET' && url.pathname === '/api/learn/status') return learnStatus(await asisQ());
   const rm = url.pathname.match(/^\/api\/learn\/rounds\/(r\d+)(?:\/(approve|discard|merge))?$/);
   if (rm && req.method === 'GET' && !rm[2]) return roundDetail(await asisQ(), rm[1]);
   if (rm && req.method === 'POST' && rm[2]) {

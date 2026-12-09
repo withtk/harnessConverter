@@ -1,12 +1,13 @@
-# Backend 규칙 (Java 21 · Spring Boot 3 · MyBatis · Swagger)
+# Backend·API 설계 규칙 (Java 21 · Spring Boot 3 · MyBatis · Swagger)
 
-기준 구현과 겹치면 기준 구현이 우선한다. 아래는 기준 구현에 답이 없을 때의 기본값이다.
+분석은 이 규칙대로 분석 노트 6번 "TO-BE 설계안"(API 목록·DTO·처리)을 쓴다. 코드는 쓰지 않는다.
+노트를 받아 구현하는 LLM도 이 규칙을 참고한다. TO-BE에 이미 있는 구현과 겹치면 그쪽 관례가 우선이다.
 
 ## 구성 단위
 - 업무 도메인 하나 = Controller 1 + Service 1 + Mapper 1(+XML) + DTO 여러 개.
 - 같은 도메인의 Controller가 이미 있으면 **새로 만들지 않고 메서드를 추가**한다. 같은 SQL을 쓰는 Mapper 메서드가 이미 있으면 재사용한다.
 - 여러 JSP가 같은 AS-IS 서버 기능을 부르면 API는 하나만 만든다.
-- 화면이 쓰는 데이터는 빠짐없이 API로 만든다. JSP 스크립틀릿·EL로 서버가 화면에 심던 값(`${list}`, `<%= %>`, 세션 값), 공통코드·콤보 목록, 팝업 조회도 포함. FE 단계는 backend를 고치지 않으므로 여기서 빠지면 BE를 다시 실행해야 한다.
+- 화면이 쓰는 데이터는 빠짐없이 API로 만든다. JSP 스크립틀릿·EL로 서버가 화면에 심던 값(`${list}`, `<%= %>`, 세션 값), 공통코드·콤보 목록, 팝업 조회도 포함. 여기서 빠지면 구현한 화면에 데이터가 빈다.
 
 ## Controller
 - 화면 렌더링용 Controller(JSP 반환)는 만들지 않는다. 모두 `@RestController`, JSON 응답.

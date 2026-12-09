@@ -1,18 +1,16 @@
 import { create } from 'zustand';
-import type { CodePhase, JobKind } from '@/api/types';
+import type { JobKind } from '@/api/types';
 
 /** 실행 확인 팝업에 보여 줄 "이번에 할 일" */
 export interface RunPlan {
-  kind: JobKind;
-  /** 코드 작성 단계 */
-  phase?: CodePhase;
+  kind: Exclude<JobKind, 'migrate'>;
   /** 대상 JSP (분석은 비움) */
   files: string[];
   /** 학습: 마지막 종합 태스크 포함 / 종합만 다시 실행이면 files 없이 true */
   merge?: boolean;
   /** 종합만 다시 실행할 라운드 */
   round?: string;
-  /** 실행 전에 알려 줄 주의 사항 (선택에서 뺀 파일, 권장 개수 초과 등) */
+  /** 실행 전에 알려 줄 주의 사항 (권장 개수 초과 등) */
   warnings?: string[];
 }
 

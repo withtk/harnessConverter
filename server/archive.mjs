@@ -1,11 +1,9 @@
 // 아카이브 — AS-IS 전체에서 여러 화면이 같이 쓰는 API·SQL·RFC·JS 함수를 모은 카탈로그.
 // 목록·경로·파라미터·호출자는 코드로 정적으로 뽑는다(LLM 없음, 토큰 0). 설명만 학습 종합에서 LLM이 채우고,
-// TO-BE 대응은 코드 작성 태스크가 끝날 때 남긴 기록으로 채운다.
 //
 // 저장 위치
 //   콘솔 .profiles/<AS-IS별>/archive.json       정적 추출 결과 (AS-IS를 설명하므로 AS-IS 기준)
 //   콘솔 .profiles/<AS-IS별>/archive-desc.json  설명 (학습 승인 때 LLM 제안 반영, 화면에서 직접 고침)
-//   TO-BE/.harness/archive-tobe.json             TO-BE 대응 (이관한 저장소마다 다름)
 //
 // 특정 프레임워크를 가정하지 않는다: XML 액션 매핑(path+class 속성), Spring 매핑 어노테이션, web.xml 서블릿,
 // iBatis/MyBatis XML, 문자열 상수로 부르는 SQL id·RFC 이름, JS 함수 선언을 단서로 쓴다.
@@ -24,7 +22,6 @@ export const archivePaths = asis => {
   const P = profilePaths(asis);
   return { dir: P.dir, json: path.join(P.dir, 'archive.json'), desc: path.join(P.dir, 'archive-desc.json') };
 };
-export const archiveTobePath = tobe => path.join(tobe, '.harness', 'archive-tobe.json');
 
 /* ---------- 파일 읽기 ---------- */
 // 레거시는 EUC-KR(MS949) 파일이 흔하다: UTF-8 로 엄격히 읽어 보고 깨지면 EUC-KR
@@ -579,7 +576,6 @@ export async function loadArchive(asis) {
   return a?.version === ARCHIVE_VERSION ? a : null;
 }
 export const readDesc = async asis => JSON.parse(await fs.readFile(archivePaths(asis).desc, 'utf8').catch(() => '{}')) || {};
-export const readTobeMap = async tobe => tobe ? JSON.parse(await fs.readFile(archiveTobePath(tobe), 'utf8').catch(() => '{}')) || {} : {};
 
 // 같은 파일을 여러 태스크가 고치므로 쓰기는 한 줄로 세운다
 let writes = Promise.resolve();
@@ -588,12 +584,6 @@ export const updateDesc = (asis, fn) => serial(async () => {
   const d = await readDesc(asis); const out = fn(d);
   await fs.mkdir(archivePaths(asis).dir, { recursive: true });
   await fs.writeFile(archivePaths(asis).desc, JSON.stringify(d, null, 2));
-  return out;
-});
-export const updateTobeMap = (tobe, fn) => serial(async () => {
-  const d = await readTobeMap(tobe); const out = fn(d);
-  await fs.mkdir(path.dirname(archiveTobePath(tobe)), { recursive: true });
-  await fs.writeFile(archiveTobePath(tobe), JSON.stringify(d, null, 2));
   return out;
 });
 
@@ -620,15 +610,15 @@ export function relatedItems(archive, file) {
   };
 }
 
-/** 마크다운으로 (LLM 용). desc·tobe 는 덮어 붙인다 */
-export function archiveMarkdown(archive, file, { desc = {}, tobe = {} } = {}) {
+/** 마크다운으로 (LLM 용). desc 는 덮어 붙인다 */
+export function archiveMarkdown(archive, file, { desc = {} } = {}) {
   const r = relatedItems(archive, file);
-  if (!r.apis.length && !r.js.length) return { text: '', count: 0, reuse: 0 };
+  if (!r.apis.length && !r.js.length) return { text: '', count: 0 };
   const keys = [...r.apis.map(a => `api:${a.key}`), ...r.sqls.map(s => `sql:${s.key}`), ...r.rfcs.map(x => `rfc:${x.name}`), ...r.js.map(j => `js:${j.name}`)];
   const L = [];
-  const note = key => [desc[key]?.desc && `설명: ${desc[key].desc}`, tobe[key]?.tobe && `**TO-BE 이미 있음 → 재사용**: ${tobe[key].tobe}${tobe[key].where ? ` (\`${tobe[key].where}\`)` : ''}`].filter(Boolean);
+  const note = key => [desc[key]?.desc && `설명: ${desc[key].desc}`].filter(Boolean);
   const loc = (f, l) => `\`${f}\`:${l}`;
-  L.push('이 화면이 쓰는 AS-IS 공통 항목 (콘솔이 소스에서 정적으로 뽑은 것. "TO-BE 이미 있음"이면 새로 만들지 말고 그것을 쓴다. 경로는 AS-IS 기준)');
+  L.push('이 화면이 쓰는 AS-IS 공통 항목 (콘솔이 소스에서 정적으로 뽑은 것. 경로는 AS-IS 기준)');
   for (const a of r.apis) {
     L.push('', `### API \`${a.key}\`${a.type ? ` (${a.type})` : ''} — 화면 ${a.jsps.length}곳에서 사용`);
     for (const n of note(`api:${a.key}`)) L.push(`- ${n}`);
@@ -660,7 +650,7 @@ export function archiveMarkdown(archive, file, { desc = {}, tobe = {} } = {}) {
     L.push(`- 정의 ${j.defs.slice(0, 3).map(d => loc(d.file, d.line)).join(', ')}${j.defs.length > 3 ? ` 외 ${j.defs.length - 3}곳` : ''}`);
   }
   const text = L.join('\n');
-  return { text, count: keys.length, reuse: keys.filter(k => tobe[k]).length };
+  return { text, count: keys.length };
 }
 
 /** 학습 종합: 이번 라운드 파일들이 쓰는 항목 중 2곳 이상에서 쓰이고 설명이 없는 것 */

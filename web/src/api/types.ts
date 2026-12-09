@@ -33,19 +33,16 @@ export interface JobConfig {
   useProfile?: boolean;
   /** 작업 생성 시점에 포함한 프로필 요약 (본문은 서버에만) */
   profile?: { rel: string; chars: number; ok: boolean | null; asisMatches: boolean } | null;
-  /** 결과 파일 탭이 보는 폴더: 이관은 TO-BE, 분석은 콘솔의 프로필 폴더 (예전 작업 기록엔 없음) */
+  /** 결과 파일 탭이 보는 폴더: 콘솔의 AS-IS별 분석 폴더 (예전 작업 기록엔 없음) */
   outDir?: string;
   /** 학습 작업: 라운드 번호 (r1, r2 …) */
   round?: string;
-  reference?: string;
-  screenMap?: string;
-  /** 코드 작성 단계 (예전 작업 기록엔 없음) */
-  phase?: CodePhase;
+  /** 예전 코드 작성 작업 기록에만 있음 */
+  phase?: string;
 }
 
+/** migrate: 예전 코드 작성 작업 기록 (지금은 만들지 않음) */
 export type JobKind = 'migrate' | 'analyze' | 'learn';
-/** 코드 작성 단계: BE(backend + 인계 문서) → 사람 확인 → FE(frontend) */
-export type CodePhase = 'be' | 'fe';
 
 export interface JobMeta {
   id: string;
@@ -188,31 +185,21 @@ export interface ClaudeTestResult {
   ms: number;
 }
 
-export interface CreateJobInput {
+/** 작업 입력 공통. TO-BE는 비워도 된다(분석이 읽기만 하는 참고) */
+interface JobInputBase {
   asis: string;
   tobe: string;
   command: string;
   stdin: boolean;
-  cwd: 'tobe' | 'asis';
-  prompt: string;
   rules: string;
   /** 스캔 대상 폴더 (AS-IS 기준, 쉼표 구분). 프롬프트에 "주 대상 폴더" 안내로 들어간다 */
   scanDirs: string;
   context: string;
-  verify: string;
   concurrency: number;
   timeoutMin: number;
-  files: string[];
-  useProfile: boolean;
-  /** 코드 작성: {{reference}} (역할: 경로, 줄마다) */
-  reference: string;
-  /** 코드 작성: JSP → 퍼블리싱 화면 매핑. 작업 JSP에 해당하는 줄만 {{screen}} 으로 */
-  screenMap: string;
-  /** 코드 작성 단계. prompt·verify 는 이 단계의 것 */
-  phase: CodePhase;
 }
 
-export type AnalyzeInput = Omit<CreateJobInput, 'files' | 'useProfile' | 'reference' | 'screenMap' | 'phase'>;
+export type AnalyzeInput = JobInputBase & { prompt: string };
 
 export interface ProfileValidation {
   ok: boolean;
@@ -262,7 +249,7 @@ export interface DocContent {
 }
 
 /* ---------- JSP 분석 (라운드) ---------- */
-export type LearnInput = Omit<CreateJobInput, 'prompt' | 'reference' | 'screenMap' | 'phase'> & { filePrompt: string; mergePrompt: string };
+export type LearnInput = JobInputBase & { files: string[]; useProfile: boolean; filePrompt: string; mergePrompt: string };
 export type MergeInput = Omit<LearnInput, 'files' | 'filePrompt'>;
 
 export type RoundStatus = 'running' | 'pending' | 'approved' | 'discarded' | 'merge-failed' | 'failed';
@@ -311,28 +298,9 @@ export interface LearnStatus {
   running: string[];
   files: Record<string, { round: string; n: number }>;
   learned: number;
-  /** FE까지 끝난 파일(또는 단계를 나누기 전 한 번에 이관한 파일) → 시각 */
-  migrated: Record<string, number>;
   /** 이 AS-IS의 분석 결과 폴더 (콘솔 기준, 예: .profiles/asis-1a2b3c4d5e) */
   dir?: string;
-  /** 코드 작성 단계별 기록 (TO-BE/.harness/migrated.json). 예전 서버면 없음 */
-  code?: Record<string, CodeFileState>;
   asisMismatch: boolean;
-}
-
-/** 퍼블리싱 화면 후보와 출처 */
-export interface ScreenHint {
-  path: string;
-  from: 'handoff' | 'note';
-}
-
-/** 파일 하나의 코드 작성 단계 (시각 ms). BE를 다시 하면 confirmed 는 지워진다 */
-export interface CodeFileState {
-  be?: number;
-  confirmed?: number;
-  fe?: number;
-  /** 단계를 나누기 전 한 번에(BE+FE) 이관한 기록 */
-  legacy?: number;
 }
 
 /** 사용법 질문 팝업 */
@@ -454,10 +422,8 @@ export interface Archive {
 }
 /** 키: api:/pm/x.do · sql:ns.id · rfc:Z_X · js:gfnAjax */
 export interface ArchiveDesc { desc: string; params?: Record<string, string>; by: 'llm' | 'user'; round?: string; at: number }
-export interface ArchiveTobe { tobe: string; where: string; file: string; phase?: string; jobId: string; at: number }
 export interface ArchiveView {
   exists: boolean;
   archive: Archive | null;
   desc: Record<string, ArchiveDesc>;
-  tobe: Record<string, ArchiveTobe>;
 }

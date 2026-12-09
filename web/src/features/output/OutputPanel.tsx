@@ -37,7 +37,7 @@ export function OutputPanel({ active }: { active: boolean }) {
         left={
           <ListPanel
             mah="62vh"
-            empty={!job ? '작업을 실행하면 TO-BE 파일이 보입니다' : !list.length && '파일이 없습니다'}
+            empty={!job ? '분석을 실행하면 결과 폴더의 파일이 보입니다' : !list.length && '파일이 없습니다'}
           >
             {list.map(f => (
               <ListRow key={f.rel} meta={f.changed ? '●' : ''} title={f.rel} selected={f.rel === selected} onClick={() => open(f.rel)}>

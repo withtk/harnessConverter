@@ -91,7 +91,7 @@ export function ClaudeLlmPanel() {
       <Alert color="blue" variant="light" p="sm" title="로컬 LLM으로 바꾸려면">
         <Text size="xs" mb={6}>
           Claude Code 설정 파일의 <Code>env</Code>에 넣습니다. 모든 곳에 적용하려면 <Code>~/.claude/settings.json</Code>,
-          이 이관 작업에만 쓰려면 실행 위치(TO-BE)의 <Code>.claude/settings.local.json</Code>에 넣으세요. 예 (Ollama):
+          이 분석에만 쓰려면 AS-IS 폴더의 <Code>.claude/settings.local.json</Code>에 넣으세요. 예 (Ollama):
         </Text>
         <Code block fz={11}>{LOCAL_LLM_EXAMPLE}</Code>
         <Text size="xs" mt={6}>

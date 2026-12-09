@@ -6,8 +6,8 @@ import type { ClaudeLlmInfo, ClaudeTestResult } from '@/api/types';
 import { toastError } from '@/lib/notify';
 import { useConfigStore, type HarnessConfig } from '../config/configStore';
 
-/** 하네스 실행 위치 — Claude Code 가 프로젝트 settings 파일을 찾는 곳 */
-export const harnessCwd = (c: Pick<HarnessConfig, 'cwd' | 'asis' | 'tobe'>) => (c.cwd === 'asis' ? c.asis : c.tobe);
+/** Claude Code 가 프로젝트 settings 파일을 찾는 곳 — 분석 대상 AS-IS (없으면 TO-BE) */
+export const harnessCwd = (c: Pick<HarnessConfig, 'asis' | 'tobe'>) => c.asis || c.tobe;
 
 /** Claude Code 가 쓰는 LLM (읽기 전용) — 콘솔은 고르지 않고 Claude Code 설정을 보여 주기만 한다 */
 interface ClaudeLlmState {
