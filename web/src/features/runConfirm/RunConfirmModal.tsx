@@ -6,6 +6,7 @@ import { screenOf, useConfigStore, runOptions, withScreen, type HarnessConfig } 
 import { findPreset } from '../config/presets';
 import { useClaudeLlmStore } from '../llm/llmStore';
 import { profileSummary, useProfileStore } from '../profile/profileStore';
+import { useLearnStore } from '../learn/learnStore';
 import { formatDuration, planTotal, useEstimate } from './estimate';
 import { useRunConfirmStore, type RunPlan } from './runConfirmStore';
 import classes from './runConfirm.module.css';
@@ -80,6 +81,7 @@ function PlanBody({ plan }: { plan: RunPlan }) {
   const cfg = useConfigStore(s => s.cfg);
   const llm = useClaudeLlmStore(s => s.info);
   const profile = useProfileStore(s => s.info);
+  const learnDir = useLearnStore(s => s.status?.dir);
   const { concurrency, timeoutMin } = runOptions(cfg);
   const conc = plan.kind === 'analyze' ? 1 : concurrency;
   const prof = profileSummary(profile, cfg.asis);
@@ -95,9 +97,9 @@ function PlanBody({ plan }: { plan: RunPlan }) {
           </Alert>
         ) : plan.kind === 'learn' ? (
           <div className={classes.tobe}>
-            <Text size="xs" fw={700} c="dimmed">분석 결과 폴더 (AS-IS 안 — 이 폴더만 씁니다)</Text>
-            <Text className={classes.tobePath}>{cfg.asis.replace(/[\\/]+$/, '')}/.harness</Text>
-            <Text size="xs" c="dimmed">JSP마다 screens/&lt;JSP 경로&gt;/note-rN.md, 실행 기록은 rounds/. AS-IS의 다른 파일은 건드리지 않습니다</Text>
+            <Text size="xs" fw={700} c="dimmed">분석 결과 폴더 (이 콘솔 안, AS-IS별)</Text>
+            <Text className={classes.tobePath}>{learnDir || '.profiles/<AS-IS별>'}</Text>
+            <Text size="xs" c="dimmed">JSP마다 screens/&lt;JSP 경로&gt;/note-rN.md, 실행 기록은 rounds/. AS-IS·TO-BE에는 쓰지 않습니다</Text>
           </div>
         ) : (
           <div className={classes.tobe}>

@@ -177,14 +177,16 @@ JSP 하나를 include·서버 호출·SQL/RFC까지 끝까지 따라가 **분석
    - 결과: 프로필 개정안(프로필과 같은 검증) + 분석 요약(섹션 `## 1.`~`## 6.`)
 3. 라운드 상태: 실행 중 → 승인 대기 → 승인됨 / 버림. 종합이 실패하면 종합 실패(노트는 남고 "종합만 다시 실행" 가능). 통과한 노트가 없으면 실패
 
-- 분석 태스크는 항상 `AS-IS/.harness/`에서 실행. Claude Code 명령이면 `--allowedTools` 값을 `Read,Glob,Grep,Write`로 바꿔 실행한다(Edit·Bash 없음)
-- 실행 전후 AS-IS 파일을 비교해 `.harness/` 밖(점으로 시작하는 폴더 제외)이 바뀌었으면 그 태스크는 "검증 실패"
+- 분석 태스크는 항상 콘솔 `.profiles/<AS-IS별>/`에서 실행. Claude Code 명령이면 `--allowedTools` 값을 `Read,Glob,Grep,Write`로 바꿔 실행한다(Edit·Bash 없음)
+- 실행 전후 AS-IS 파일을 비교해(점으로 시작하는 폴더 제외) 바뀌었으면 그 태스크는 "검증 실패"
 - 승인 대기 라운드가 있으면 다음 라운드는 개정안이 아니라 현재 프로필로 분석한다(실행 전 경고)
 
-저장 구조 — **JSP 하나 = 폴더 하나**. 분석 노트는 AS-IS 쪽, BE 인계 문서는 TO-BE 쪽 JSP 폴더에만 있고 복사본이 없다(서버를 다시 켜도 `rounds/*/round.json`에서 라운드 목록을 다시 읽음):
+저장 구조 — **JSP 하나 = 폴더 하나**. 분석 노트는 콘솔 분석 폴더, BE 인계 문서는 TO-BE 쪽 JSP 폴더에만 있고 복사본이 없다(서버를 다시 켜도 `rounds/*/round.json`에서 라운드 목록을 다시 읽음):
 
 ```
-AS-IS/.harness/                      ← 분석 결과 (AS-IS는 읽기 전용, 이 폴더만 예외. 같은 AS-IS를 다시 열면 그대로 보임)
+콘솔/.profiles/<AS-IS 이름>-<해시>/   ← 분석 결과 (AS-IS 절대 경로로 폴더가 정해져, 같은 AS-IS를 다시 열면 그대로 보임)
+  asis-profile.md                    ← 승인된 현재 프로필
+  profile-history/r0.md r1.md …      ← 승인할 때마다 이전 프로필 (전부 보관)
   screens/<AS-IS 상대 경로>/          ← 예: screens/sd/so/soList.jsp/
     note-r1.md note-r3.md …          ← 분석 노트 (라운드마다 하나, 가장 최근 것이 BE·FE 때 {{note}})
   rounds/r1/
@@ -192,18 +194,16 @@ AS-IS/.harness/                      ← 분석 결과 (AS-IS는 읽기 전용, 
     profile.base.md                  ← 라운드 시작 때 프로필 사본 (종합이 읽음)
     profile.proposed.md              ← 프로필 개정안
     summary.md                       ← 분석 요약
+콘솔/.profiles/index.json            ← AS-IS 경로 → 폴더 이름 맵핑 (어느 폴더가 어느 AS-IS인지)
 TO-BE/.harness/                      ← 코드 작성 결과 (TO-BE는 BE·FE 작성 때만 필요)
   screens/<AS-IS 상대 경로>/
     handoff.md                       ← BE 인계 문서 (BE 단계가 쓰고, 사람이 확인·수정, FE 때 {{handoff}})
   migrated.json                      ← 코드 작성 단계 기록: 파일마다 { be, confirmed, fe } (예전 { at } 은 한 번에 이관한 것)
   archive/out/<AS-IS 상대 경로>.json  ← 코드 작성이 쓰는 TO-BE 대응 (아래 "아카이브")
-콘솔/.profiles/<AS-IS별>/
-  asis-profile.md                    ← 승인된 현재 프로필 (AS-IS별로 콘솔에 둠)
-  profile-history/r0.md r1.md …      ← 승인할 때마다 이전 프로필 (전부 보관)
 ```
 
-- 분석 문서를 AS-IS 안 `.harness/`에 두는 까닭: 분석은 AS-IS에 대한 결과라 AS-IS를 기준으로 묶여야 한다. TO-BE를 바꾸거나 비워도 같은 AS-IS를 열면 지난 분석이 그대로 보인다. 분석 태스크는 `AS-IS/.harness/`에서 실행해 하네스(claude)가 실행 위치 안에 노트를 쓴다(명령의 `--add-dir`을 고칠 필요 없음). AS-IS가 git 저장소면 `.harness/`를 `.gitignore`에 넣거나, 팀과 공유하려면 커밋한다
-- 예전에 TO-BE의 `.harness/`(`learn/rounds/`, `screens/*/note-*.md`)에 둔 분석은 그 AS-IS·TO-BE를 처음 열 때 한 번 AS-IS로 옮긴다. 같은 AS-IS로 분석한 라운드만 옮기고, AS-IS에 같은 번호가 이미 있으면 그 라운드는 TO-BE에 남긴다. BE 인계 문서는 TO-BE에 그대로
+- 분석 결과를 콘솔 안에 두는 까닭: 분석은 AS-IS에 대한 결과라 AS-IS를 기준으로 묶여야 하고, AS-IS는 읽기만 한다. TO-BE를 바꾸거나 비워도 같은 AS-IS를 고르면 지난 분석이 그대로 보인다. 분석 태스크는 이 폴더에서 실행해 하네스(claude)가 실행 위치 안에 노트를 쓴다(AS-IS는 명령의 `--add-dir {{asis}}`로 읽음). `.profiles/`는 git 제외
+- 예전 위치의 분석은 그 AS-IS(와 TO-BE)를 처음 열 때 한 번 이 폴더로 옮긴다: `TO-BE/.harness/learn/rounds/` + `screens/*/note-*.md`(같은 AS-IS로 분석한 라운드만), 잠깐 쓰던 `AS-IS/.harness/`(옮긴 뒤 비면 지움). 같은 번호가 이미 있으면 그 라운드는 남긴다. BE 인계 문서는 TO-BE에 그대로
 - 더 예전 구조(`learn/rounds/rN/notes/`, `learn/notes/` 최신본 사본, `.harness/handoff/<JSP>.md`)도 먼저 한 번 정리한다. 최신본 사본을 직접 고쳤으면 그 내용이 노트에 남는다. 옮긴 뒤 빈 옛 폴더는 지운다
 
 **분석 기록** (1단계 도구 줄): 라운드 목록(`R2 · 3개 · 승인 대기 · 11/29 14:20`, 최신이 위). 누르면 라운드 팝업:

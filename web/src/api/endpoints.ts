@@ -56,7 +56,7 @@ export const harnessApi = {
   buildArchive: (asis: string, tobe: string) => request<ArchiveView>('/api/archive/build', { asis, tobe }),
   saveArchiveDesc: (asis: string, key: string, desc: string) => request<Record<string, ArchiveDesc>>('/api/archive/desc', { asis, key, desc }, 'PUT'),
 
-  /** 학습 라운드: 파일별 학습 + 종합 → 승인 대기. 결과는 AS-IS/.harness/ (TO-BE는 코드 작성 기록용, 없어도 됨) */
+  /** 학습 라운드: 파일별 학습 + 종합 → 승인 대기. 결과는 콘솔 .profiles/<AS-IS별>/ (TO-BE는 코드 작성 기록용, 없어도 됨) */
   learn: (input: LearnInput) => request<JobMeta>('/api/learn', input),
   rounds: (asis: string, tobe: string) => request<LearnRound[]>(`/api/learn/rounds?asis=${q(asis)}&tobe=${q(tobe)}`),
   round: (tobe: string, asis: string, id: string) => request<RoundDetail>(`/api/learn/rounds/${q(id)}?tobe=${q(tobe)}&asis=${q(asis)}`),

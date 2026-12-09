@@ -9,7 +9,7 @@ export const SKIP_DIRS = new Set(['node_modules', '.git', '.svn', 'target', 'bui
 const TEXT_EXT = new Set(['.java', '.jsp', '.jspf', '.inc', '.tag', '.tld', '.xml', '.js', '.properties', '.html', '.htm', '.sql', '.gradle', '.xfdl', '.xjs', '.json', '.yml', '.yaml']);
 const MAX_FILES = 40000, MAX_READ = 256 * 1024;
 
-/* ---------- 프로필 파일 위치 (콘솔 아래 .profiles/<AS-IS별>/) ---------- */
+/* ---------- 프로필·분석 결과 위치 (콘솔 아래 .profiles/<AS-IS별>/) ---------- */
 // 프로필은 AS-IS를 설명하는 문서라 AS-IS 경로로 찾는다. TO-BE 저장소를 바꿔도 같은 프로필을 쓰고, TO-BE에는 생성 코드만 남는다.
 // AS-IS는 읽기 전용이라 그 안에 쓰지 않는다.
 export const PROFILES_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.profiles'); // 프로젝트 루트/.profiles
@@ -30,6 +30,24 @@ export const profilePaths = asis => {
   const key = profileKey(asis);
   return { ...filesIn(path.join(PROFILES_ROOT, key)), rel: `.profiles/${key}/asis-profile.md` };
 };
+
+/* ---------- AS-IS → 폴더 맵핑 (.profiles/index.json) ----------
+   폴더 이름은 AS-IS 절대 경로로 정해지므로(이름-해시) 같은 AS-IS를 고르면 늘 같은 폴더를 찾는다.
+   index.json 은 어느 폴더가 어느 AS-IS인지 사람이 보고 찾을 수 있게 남기는 목록이다 */
+const INDEX = path.join(PROFILES_ROOT, 'index.json');
+let indexWrites = Promise.resolve();
+export function registerAsis(asis) {
+  const abs = path.resolve(asis), key = profileKey(abs);
+  const run = indexWrites.then(async () => {
+    const m = JSON.parse(await fs.readFile(INDEX, 'utf8').catch(() => '{}')) || {};
+    if (m[abs]?.dir === key) return;
+    m[abs] = { dir: key, at: Date.now() };
+    await fs.mkdir(PROFILES_ROOT, { recursive: true });
+    await fs.writeFile(INDEX, JSON.stringify(m, null, 2));
+  });
+  indexWrites = run.catch(() => {});
+  return run.catch(() => {});
+}
 
 /** 예전 위치(TO-BE/.harness/)의 프로필을 콘솔로 한 번 복사해 온다. 같은 AS-IS로 분석한 것만. 원본은 지우지 않는다 */
 async function importLegacyProfile(asis, tobe) {

@@ -96,8 +96,8 @@ export function ProjectModal() {
       closeOnClickOutside={!first}
     >
       <Stack gap="sm">
-        {first && <Text size="sm" c="dimmed">분석할 레거시 소스를 고르세요. 분석 결과는 AS-IS 안 .harness/ 폴더에 쌓여, 다음에 같은 AS-IS를 열면 그대로 보입니다. 한 번 고르면 이 브라우저에 저장됩니다.</Text>}
-        <PathField label="AS-IS 소스 (읽기만 합니다 — 분석 결과 폴더 .harness/ 만 예외)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
+        {first && <Text size="sm" c="dimmed">분석할 레거시 소스를 고르세요. 분석 결과는 이 콘솔 안에 AS-IS별로 쌓여, 다음에 같은 AS-IS를 열면 그대로 보입니다. 한 번 고르면 이 브라우저에 저장됩니다.</Text>}
+        <PathField label="AS-IS 소스 (읽기만 합니다)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
         <RecentPathChips paths={recent.asis} current={asis} onPick={setAsis} onForget={forget('asis')} />
         <TextField mono label="그중 분석할 폴더 (선택)" help="scanDirs" placeholder="apx3 — 비우면 AS-IS 전체" value={scanDirs} onChange={setScanDirs} />
         <PathField label="TO-BE (코드를 쓰는 곳 — BE·FE 작성 때 필요, 분석만 하면 비워도 됨)" help="tobe" placeholder="/work/new-shop" value={tobe} onChange={setTobe} />

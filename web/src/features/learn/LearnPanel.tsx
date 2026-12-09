@@ -19,7 +19,7 @@ export function LearnPanel() {
       <Toolbar>
         <Text size="sm" fw={600}>JSP 분석 실행 기록</Text>
         <HelpTip help="learnRounds" />
-        <Text size="xs" c="dimmed">{asis ? `${asis}/.harness/rounds` : 'AS-IS 경로를 입력하세요'} · {rounds.length}개</Text>
+        <Text size="xs" c="dimmed">{asis ? `${status?.dir || '.profiles/<AS-IS별>'}/rounds` : 'AS-IS 경로를 입력하세요'} · {rounds.length}개</Text>
         <Toolbar.Spacer />
         <Button variant="default" size="xs" loading={loading} onClick={() => void load()}>새로고침</Button>
       </Toolbar>

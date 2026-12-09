@@ -241,7 +241,7 @@ export interface ProfileInfo {
 }
 
 /* ---------- 문서 팝업 ---------- */
-/** tobe: TO-BE 아래(.harness/) · analysis: AS-IS/.harness/(분석 노트·라운드) · profile: 콘솔 .profiles/<AS-IS별>/ · asis: AS-IS 파일 · file: 규칙 파일 절대 경로 */
+/** tobe: TO-BE 아래(.harness/) · analysis: 콘솔 .profiles/<AS-IS별>/(분석 노트·라운드) · profile: 콘솔 .profiles/<AS-IS별>/ · asis: AS-IS 파일 · file: 규칙 파일 절대 경로 */
 export type DocRoot = 'tobe' | 'analysis' | 'profile' | 'asis';
 export interface DocRef {
   root: DocRoot;
@@ -313,6 +313,8 @@ export interface LearnStatus {
   learned: number;
   /** FE까지 끝난 파일(또는 단계를 나누기 전 한 번에 이관한 파일) → 시각 */
   migrated: Record<string, number>;
+  /** 이 AS-IS의 분석 결과 폴더 (콘솔 기준, 예: .profiles/asis-1a2b3c4d5e) */
+  dir?: string;
   /** 코드 작성 단계별 기록 (TO-BE/.harness/migrated.json). 예전 서버면 없음 */
   code?: Record<string, CodeFileState>;
   asisMismatch: boolean;

@@ -10,7 +10,7 @@ steps: `작업은 세 단계입니다. 위 단계를 누르면 목록이 그 단
 asis: `분석할 레거시 프로젝트의 최상위 폴더입니다. 헤더의 프로젝트 이름을 누르면 바꿀 수 있습니다.
 · 서버(server.mjs)가 실행 중인 컴퓨터 기준 경로로 입력합니다.
 · 하네스는 이 폴더를 읽기만 합니다. 기본 프롬프트에 "수정 금지"가 들어 있습니다.
-· 예외: 분석 결과는 이 안 .harness/ 폴더(screens/<JSP>/note-rN.md, rounds/)에 씁니다. 같은 AS-IS를 다시 열면 지난 분석이 그대로 보입니다. AS-IS가 git 저장소면 .gitignore 에 .harness/ 를 넣거나, 팀과 공유하려면 커밋하세요.
+· 분석 결과(노트·실행 기록·프로필)는 이 콘솔 안 .profiles/<AS-IS 이름>-<해시>/ 에 AS-IS별로 쌓입니다. 같은 AS-IS를 다시 고르면 지난 분석이 그대로 보입니다. 어느 폴더가 어느 AS-IS인지는 .profiles/index.json 에 적힙니다.
 · JSP만이 아니라 Servlet·DAO·mapper·web.xml도 이 아래에 있어야 하네스가 함께 찾아 읽습니다.
 · 스캔할 때 node_modules, target, build, .git 같은 폴더는 건너뜁니다.
 · 예전에 열었던 경로는 칸 아래 "최근"에서 눌러 바로 고릅니다.`,
@@ -22,7 +22,7 @@ scanDirs: `분석·이관할 화면이 있는 폴더입니다. 예: apx3. 여러
 
 tobe: `BE·FE 작성 결과를 쓰는 폴더입니다. 분석만 할 때는 비워도 됩니다. 없으면 실행할 때 자동으로 만듭니다.
 · BE 인계 문서는 .harness/screens/<JSP 경로>/handoff.md, 코드 작성 기록은 .harness/migrated.json 에 씁니다.
-· 분석 노트는 여기가 아니라 AS-IS 안 .harness/ 에 있습니다. 예전에 TO-BE에 둔 분석은 처음 열 때 AS-IS로 옮깁니다.
+· 분석 노트는 여기가 아니라 콘솔 .profiles/<AS-IS별>/ 에 있습니다. 예전에 TO-BE에 둔 분석은 처음 열 때 그리로 옮깁니다.
 · 코드는 이 아래 backend/(Spring Boot)와 frontend/(React)에 씁니다. 이미 있는 파일은 덮어쓰지 말고 합치도록 지시합니다.
 · 미리 git 저장소로 만들어 두면 파일마다 무엇이 바뀌었는지 추적하기 쉽습니다.
 · 예전에 열었던 경로는 칸 아래 "최근"에서 눌러 바로 고릅니다(× 는 목록에서만 뺌).`,
@@ -71,7 +71,7 @@ command: `파일 하나마다 실행할 명령입니다. 셸을 거치지 않고
 stdin: `켜면 프롬프트를 명령 인자 대신 표준입력(stdin)으로 넘깁니다.
 · 프롬프트가 아주 길거나, 하네스가 stdin 입력을 기대할 때 씁니다.
 · Claude Code는 claude -p 뒤에 프롬프트 인자 없이 실행하면 stdin을 읽습니다.`,
-cwd: `BE·FE 작성 때 하네스를 실행할 작업 폴더입니다. 기본은 TO-BE입니다. (JSP 분석은 늘 AS-IS/.harness/ 에서 실행)
+cwd: `BE·FE 작성 때 하네스를 실행할 작업 폴더입니다. 기본은 TO-BE입니다. (분석은 늘 콘솔 .profiles/<AS-IS별>/ 에서 실행)
 · Claude Code는 실행 폴더를 기준으로 파일을 씁니다.
 · AS-IS 폴더 읽기 권한은 --add-dir {{asis}}로 따로 줍니다.`,
 concurrency: `동시에 이관할 파일 수입니다(최대 8).
@@ -88,7 +88,7 @@ feVerify: `코드 작성 FE 단계에서 하네스가 정상 종료(exit 0)한 �
 prompt: `BE 작성 단계에서 파일마다 하네스에게 주는 지시입니다. 기본값은 docs/migration/prompts/migrate-be.md 입니다.
 · backend를 만들고, FE 단계에 넘길 BE 인계 문서(API·타입·화면 동작)를 {{handoffPath}}(TO-BE/.harness/screens/<JSP>/handoff.md)에 쓰게 합니다.
 · 하네스 검사: 인계 문서가 이번 실행에서 쓰였는지, 섹션 ## 1.~## 5., TO-BE에 실제로 있는 경로 1개 이상(길이 제한 없음). 통과 못 하면 "검증 실패"
-· {{note}}: 그 JSP의 가장 최근 분석 노트(AS-IS/.harness/screens/<JSP>/note-rN.md). 없으면 빈 문자열
+· {{note}}: 그 JSP의 가장 최근 분석 노트(.profiles/<AS-IS별>/screens/<JSP>/note-rN.md). 없으면 빈 문자열
 · {{reference}}: 기준 구현 / {{screen}}: 그 JSP의 퍼블리싱 화면. 둘 다 실행 팝업에서 묻고, ⚙ 설정 › 컨텍스트·규칙에서도 고칩니다
 · 템플릿에 {{note}} {{reference}} {{screen}} {{handoffPath}} 자리가 없는데 값이 있으면 프롬프트 끝에 붙입니다.
 · 프로젝트 배경은 "기본 컨텍스트"에, 코딩 규칙은 "공통 규칙"에 적으면 템플릿을 고치지 않고도 바꿀 수 있습니다.`,
@@ -134,9 +134,9 @@ screenMap: `AS-IS JSP와 이미 퍼블리싱된 TO-BE 화면의 대응 전체입
 · 실행 팝업은 BE 인계 문서 4번 → 분석 노트 6번에서 찾은 후보로 빈칸을 미리 채웁니다.
 · 작업 중인 JSP에 해당하는 줄만 {{screen}} 자리에 들어갑니다. 없으면 규칙 "퍼블리싱 화면 찾기"대로 하네스가 찾습니다.`,
 learnFilePrompt: `JSP 분석 때 JSP 하나마다 주는 지시입니다. 기본값은 docs/migration/prompts/learn-file.md 입니다.
-· {{notePath}}: 노트를 쓸 파일(AS-IS/.harness/screens/<JSP>/note-rN.md). 같은 JSP를 다시 분석하면 새 라운드 번호로 하나 더 생기고, 가장 최근에 통과한 것이 BE·FE 작성 때 쓰입니다.
-· 하네스 검사: 섹션 ## 1.~## 8., AS-IS 실제 경로 2개 이상, AS-IS의 .harness/ 밖 파일 변경 없음.
-· 분석은 AS-IS/.harness/ 에서 실행합니다(노트를 쓰는 곳). 실행 기록은 AS-IS/.harness/rounds/.
+· {{notePath}}: 노트를 쓸 파일(.profiles/<AS-IS별>/screens/<JSP>/note-rN.md). 같은 JSP를 다시 분석하면 새 라운드 번호로 하나 더 생기고, 가장 최근에 통과한 것이 BE·FE 작성 때 쓰입니다.
+· 하네스 검사: 섹션 ## 1.~## 8., AS-IS 실제 경로 2개 이상, AS-IS 파일 변경 없음.
+· 분석은 콘솔 .profiles/<AS-IS별>/ 에서 실행합니다(노트를 쓰는 곳). 실행 기록은 같은 폴더 rounds/.
 · Claude Code 명령이면 허용 도구를 Read,Glob,Grep,Write 로 줄여 실행합니다.`,
 learnMergePrompt: `JSP 분석 마지막에 한 번 주는 종합 지시입니다. 기본값은 docs/migration/prompts/learn-merge.md 입니다.
 · {{notes}}: 이번에 통과한 노트 경로 목록 / {{profilePath}}: 시작할 때 프로필 사본
