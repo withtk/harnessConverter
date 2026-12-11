@@ -19,6 +19,10 @@ export const harnessApi = {
   /** 종류(전공정·후공정)는 서버가 파일로 판별해 결과에 담아 준다 */
   scan: (asis: string, exts: string, scanDirs: string, includeDirs: string[] = []) =>
     request<ScanResult>('/api/scan', { asis, exts, scanDirs, includeDirs }),
+  /** 프로젝트 팝업 "최근" 칩: 콘솔에 저장된 최근 경로 */
+  recent: () => request<{ asis: string[]; tobe: string[] }>('/api/recent'),
+  rememberRecent: (kind: 'asis' | 'tobe', paths: string[]) => request<{ asis: string[]; tobe: string[] }>('/api/recent', { kind, paths }),
+  forgetRecent: (kind: 'asis' | 'tobe', path: string) => request<{ asis: string[]; tobe: string[] }>('/api/recent', { kind, forget: path }),
   /** 프로젝트 팝업: 이 경로의 종류 미리보기(파일로 판별) */
   kind: (asis: string) => request<KindGuess>(`/api/kind?asis=${q(asis)}`),
 

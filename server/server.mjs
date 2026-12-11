@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
-import { PROFILES_ROOT, citedPaths, estimateTokens, fingerprint, historyPathFor, kindOf, listProfiles, migrateProfileDirs, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { PROFILES_ROOT, citedPaths, forgetRecent, readRecent, rememberRecent, estimateTokens, fingerprint, historyPathFor, kindOf, listProfiles, migrateProfileDirs, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
 import { KINDS, countEntries, detectKind, kindLabel } from './kinds.mjs';
 import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, saveArchive, updateDesc } from './archive.mjs';
 
@@ -1415,6 +1415,12 @@ async function route(req, res, url) {
     if (kind === 'post') await markFragments(root, w.files);
     else await markEntries(root, w.files);
     return { root, kind, ...w, exts: exts.join(','), autoExts: auto, scanDirs, skippedDirs: await countSkipped(root, skipped, exts), includedDirs: [...include].map(d => posix(path.relative(root, d))) };
+  }
+  // 프로젝트 팝업 "최근" 칩: 콘솔에 저장(브라우저마다 따로가 아님)
+  if (req.method === 'GET' && url.pathname === '/api/recent') return readRecent();
+  if (req.method === 'POST' && url.pathname === '/api/recent') {
+    const b = await readBody(req);
+    return b.forget ? forgetRecent(String(b.kind), String(b.forget)) : rememberRecent(String(b.kind), Array.isArray(b.paths) ? b.paths : []);
   }
   if (req.method === 'GET' && url.pathname === '/api/settings') return settings;
   if (req.method === 'PUT' && url.pathname === '/api/settings') {

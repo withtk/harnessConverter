@@ -6,7 +6,8 @@ import { PathField, TextField } from '@/components';
 import { useUiStore } from '@/app/uiStore';
 import { useConfigStore } from '../config/configStore';
 import { useScanStore } from '../scan/scanStore';
-import { forgetPath, loadRecent, rememberPaths, samePath, tailPath, type RecentKind } from './recentPaths';
+import { toastError } from '@/lib/notify';
+import { EMPTY_RECENT, forgetPath, loadRecent, rememberPaths, samePath, tailPath, type RecentKind, type RecentPaths } from './recentPaths';
 
 const folderName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
 
@@ -49,33 +50,39 @@ function KindField({ asis, value, onChange }: { asis: string; value: AsisKind | 
   );
 }
 
-/** 경로 칸 아래 "최근": 예전에 열었던 경로를 눌러 바로 고른다. × 로 목록에서 뺀다 */
+/** 경로 칸 아래 "최근": 예전에 열었던 경로를 눌러 바로 고른다. 지금 칸의 경로는 진하게. × 로 목록에서 뺀다 */
 function RecentPathChips({ paths, current, onPick, onForget }: {
   paths: string[]; current: string; onPick: (p: string) => void; onForget: (p: string) => void;
 }) {
-  const shown = paths.filter(p => !samePath(p, current));
-  if (!shown.length) return null;
+  if (!paths.length) return null;
   return (
     <Group gap={6} mt={-4}>
       <Text size="xs" c="dimmed">최근</Text>
-      {shown.map(p => (
-        <Pill
-          key={p}
-          size="md"
-          withRemoveButton
-          onRemove={() => onForget(p)}
-          removeButtonProps={{ 'aria-label': `최근 목록에서 빼기: ${p}` }}
-          title={p}
-          role="button"
-          tabIndex={0}
-          aria-label={`이 경로로: ${p}`}
-          onClick={() => onPick(p)}
-          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p); } }}
-          style={{ cursor: 'pointer', fontFamily: 'var(--mantine-font-family-monospace)' }}
-        >
-          {tailPath(p)}
-        </Pill>
-      ))}
+      {paths.map(p => {
+        const on = samePath(p, current);
+        return (
+          <Pill
+            key={p}
+            size="md"
+            withRemoveButton
+            onRemove={() => onForget(p)}
+            removeButtonProps={{ 'aria-label': `최근 목록에서 빼기: ${p}` }}
+            title={p}
+            role="button"
+            tabIndex={0}
+            aria-label={`이 경로로: ${p}`}
+            aria-pressed={on}
+            onClick={() => onPick(p)}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p); } }}
+            style={{
+              cursor: 'pointer', fontFamily: 'var(--mantine-font-family-monospace)',
+              ...(on && { background: 'var(--mantine-primary-color-light)', color: 'var(--mantine-primary-color-light-color)', fontWeight: 600 }),
+            }}
+          >
+            {tailPath(p)}
+          </Pill>
+        );
+      })}
     </Group>
   );
 }
@@ -96,14 +103,14 @@ export function ProjectModal() {
   const [tobe, setTobe] = useState(cfg.tobe);
   const [scanDirs, setScanDirs] = useState(cfg.scanDirs);
   const [kind, setKind] = useState<AsisKind | ''>(cfg.kind);
-  const [recent, setRecent] = useState(loadRecent);
+  const [recent, setRecent] = useState<RecentPaths>(EMPTY_RECENT);
 
   // 열 때마다 지금 값으로
   useEffect(() => {
-    if (opened) { setAsis(cfg.asis); setTobe(cfg.tobe); setScanDirs(cfg.scanDirs); setKind(cfg.kind); setRecent(loadRecent()); }
+    if (opened) { setAsis(cfg.asis); setTobe(cfg.tobe); setScanDirs(cfg.scanDirs); setKind(cfg.kind); loadRecent().then(setRecent, () => {}); }
   }, [opened]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const forget = (kind: RecentKind) => (p: string) => setRecent(forgetPath(kind, p));
+  const forget = (kind: RecentKind) => (p: string) => void forgetPath(kind, p).then(setRecent, toastError);
 
   const first = !cfg.asis.trim();
   const same = !!asis.trim() && asis.trim() === tobe.trim();
@@ -117,8 +124,8 @@ export function ProjectModal() {
     // 스캔이 되면 닫고, 경로가 틀려 안 되면 팝업을 그대로 두어 바로 고치게 한다
     if (await scan([])) {
       // 스캔된 경로만 최근 목록에 (바꾸기 전 경로도 함께 — 이 기능 전부터 쓰던 경로를 잃지 않게)
-      rememberPaths('asis', prev.asis, asis);
-      setRecent(rememberPaths('tobe', prev.tobe, tobe));
+      await rememberPaths('asis', prev.asis, asis).catch(() => {});
+      await rememberPaths('tobe', prev.tobe, tobe).then(setRecent, () => {});
       close();
     }
   };

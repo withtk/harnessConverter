@@ -96,6 +96,53 @@ export async function registerAsis(asis, kind) {
   return k;
 }
 
+/* ---------- 최근에 연 경로 (.profiles/recent.json) ----------
+   프로젝트 팝업의 "최근" 칩. 브라우저가 아니라 콘솔에 두어, 어느 브라우저·주소로 열어도 같은 목록이 보인다.
+   파일이 아직 없으면 AS-IS 쪽은 index.json 에 기록된(예전에 연) 경로로 채운다 */
+const RECENT = path.join(PROFILES_ROOT, 'recent.json');
+const RECENT_MAX = 8;
+const RECENT_KINDS = ['asis', 'tobe'];
+const samePath = (a, b) => path.resolve(a) === path.resolve(b);
+function readRecentSync() {
+  try {
+    const r = JSON.parse(fss.readFileSync(RECENT, 'utf8')) || {};
+    return Object.fromEntries(RECENT_KINDS.map(k => [k, (Array.isArray(r[k]) ? r[k] : []).filter(p => typeof p === 'string' && p.trim())]));
+  } catch {
+    const asis = Object.entries(index).sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0)).map(([p]) => p).slice(0, RECENT_MAX);
+    return { asis, tobe: [] };
+  }
+}
+let recent = null;
+let recentWrites = Promise.resolve();
+const saveRecent = () => {
+  const snap = JSON.stringify(recent, null, 2);
+  const run = recentWrites.then(async () => { await fs.mkdir(PROFILES_ROOT, { recursive: true }); await fs.writeFile(RECENT, snap); });
+  recentWrites = run.catch(() => {});
+  return run.catch(() => {});
+};
+/** 최근 경로: 지금 없는 폴더는 빼고 보여 준다(목록에서 지우지는 않음 — 드라이브가 잠깐 빠졌을 수 있다) */
+export function readRecent() {
+  recent ??= readRecentSync();
+  return Object.fromEntries(RECENT_KINDS.map(k => [k, recent[k].filter(p => fss.existsSync(p))]));
+}
+/** 앞에 넣고 같은 경로는 하나만. 여러 개면 뒤의 것이 맨 앞에 온다 */
+export async function rememberRecent(kind, paths) {
+  if (!RECENT_KINDS.includes(kind)) throw new Error(`최근 경로 종류가 틀렸습니다: ${kind}`);
+  recent ??= readRecentSync();
+  let list = recent[kind];
+  for (const p of paths.map(p => String(p || '').trim()).filter(Boolean)) list = [p, ...list.filter(x => !samePath(x, p))];
+  recent[kind] = list.slice(0, RECENT_MAX);
+  await saveRecent();
+  return readRecent();
+}
+export async function forgetRecent(kind, p) {
+  if (!RECENT_KINDS.includes(kind)) throw new Error(`최근 경로 종류가 틀렸습니다: ${kind}`);
+  recent ??= readRecentSync();
+  recent[kind] = recent[kind].filter(x => !samePath(x, String(p || '')));
+  await saveRecent();
+  return readRecent();
+}
+
 /** 예전 저장 구조를 .profiles/<종류>/<이름>/ 으로 한 번 옮긴다.
     1) .profiles/<이름>-<해시10>/asis-profile.md … → .profiles/<이름>/ (파일 이름도 새 규칙으로)
     2) .profiles/<이름>/ (종류 없음) → .profiles/<종류>/<이름>/. 종류는 기록된 AS-IS 경로를 판별하거나, 남은 지문·프로필로 정한다
