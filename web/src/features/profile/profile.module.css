@@ -1,0 +1,48 @@
+/* 왼쪽 문서 + 오른쪽에 떠 있는 목록 */
+.layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 16px;
+  align-items: start;
+}
+
+.main {
+  min-width: 0;
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+.item {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--mantine-radius-sm);
+  border-left: 3px solid transparent;
+
+  &:hover {
+    background: var(--mantine-color-default-hover);
+  }
+
+  &[data-active] {
+    background: var(--mantine-color-violet-light);
+    border-left-color: var(--mantine-color-violet-filled);
+  }
+}
+
+@media (max-width: 48em) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .side {
+    position: static;
+  }
+}

@@ -5,8 +5,6 @@ import type { DocRef } from '@/api/types';
 export type DocPage =
   | { type: 'doc'; ref: DocRef }
   | { type: 'profile' }
-  /** .profiles/ 아래 프로젝트별 프로필 목록 */
-  | { type: 'profiles' }
   /** 실행 결과 폴더의 파일 (결과 파일 탭에서 md 를 누를 때) */
   | { type: 'jobfile'; jobId: string; rel: string }
   | { type: 'round'; id: string };

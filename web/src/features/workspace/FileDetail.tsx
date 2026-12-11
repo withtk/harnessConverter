@@ -81,7 +81,7 @@ export function FileDetail() {
         </Item>
 
         <Group gap="xs">
-          <Button size="xs" variant="subtle" leftSection={<IconFileSearch size={14} />} onClick={() => openDoc(asisDoc(rel))}>AS-IS 원문 보기</Button>
+          <Button size="xs" variant="default" leftSection={<IconFileSearch size={14} />} onClick={() => openDoc(asisDoc(rel))}>AS-IS 원문 보기</Button>
         </Group>
       </Stack>
     </Paper>

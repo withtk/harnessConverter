@@ -1,7 +1,7 @@
 import { Badge, Button, Divider, Group, Text } from '@mantine/core';
 import { useUiStore } from '@/app/uiStore';
 import { HelpTip } from '@/components';
-import { IconFileSearch, IconScan } from '@/components/icons';
+import { IconBook, IconCheck, IconFile, IconFileSearch, IconFolder, IconScan } from '@/components/icons';
 import { LiveLog, useJobRunning, useJobStore } from '../job';
 import { useLearnStore } from '../learn/learnStore';
 import { profileSummary, useProfileStore, useProfileSync } from '../profile/profileStore';
@@ -43,7 +43,7 @@ function Tools() {
     <div className={classes.tools}>
       <Text size="sm" fw={600}>전체 구조</Text>
       <Text size="sm" c={sum.ok === false ? 'orange' : 'dimmed'} title={sum.hint}>{mark}{sum.state === '없음' ? '아직 분석 안 함' : sum.state}</Text>
-      <Button size="xs" variant="light" color="violet" leftSection={<IconScan size={14} />} loading={starting} disabled={running} onClick={() => void analyze()}>
+      <Button size="xs" variant="filled" color="violet" leftSection={<IconScan size={14} />} loading={starting} disabled={running} onClick={() => void analyze()}>
         {info?.exists ? '다시 분석' : '전체 구조 분석'}
       </Button>
       <Button size="xs" variant="default" leftSection={<IconFileSearch size={14} />} disabled={!info?.exists && !info?.fingerprint} onClick={openView}>프로필 보기</Button>
@@ -56,10 +56,10 @@ function Tools() {
       {pending.length > 0 && <Text size="xs" c="violet">{pending.map(x => x.toUpperCase()).join(', ')} 프로필 개정안 승인 대기</Text>}
       <HelpTip help="steps" />
       <Group gap={6} ml="auto">
-        <Button size="xs" variant="subtle" onClick={() => openPanel('done')}>완료 목록</Button>
-        <Button size="xs" variant="subtle" onClick={() => openPanel('archive')}>아카이브</Button>
-        <Button size="xs" variant="subtle" onClick={() => openPanel('output')}>결과 파일</Button>
-        {hasJob && <Button size="xs" variant="subtle" onClick={openRun}>실행 로그</Button>}
+        <Button size="xs" variant="default" leftSection={<IconCheck size={14} />} onClick={() => openPanel('done')}>완료 목록</Button>
+        <Button size="xs" variant="default" leftSection={<IconBook size={14} />} onClick={() => openPanel('archive')}>아카이브</Button>
+        <Button size="xs" variant="default" leftSection={<IconFolder size={14} />} onClick={() => openPanel('output')}>결과 파일</Button>
+        {hasJob && <Button size="xs" variant="default" leftSection={<IconFile size={14} />} onClick={openRun}>실행 로그</Button>}
       </Group>
     </div>
   );

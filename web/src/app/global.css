@@ -20,3 +20,16 @@ button:disabled,
 [data-disabled] {
   cursor: not-allowed;
 }
+
+/* 버튼이 버튼으로 보이게: 테두리 버튼은 살짝 띄우고, 글자만 있던 subtle 버튼에도 테두리 */
+.mantine-Button-root[data-variant='default']:not(:disabled):not([data-disabled]) {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+}
+
+.mantine-Button-root[data-variant='default']:not(:disabled):not([data-disabled]):hover {
+  border-color: var(--mantine-color-gray-5);
+}
+
+.mantine-Button-root[data-variant='subtle'] {
+  border: 1px solid var(--mantine-color-default-border);
+}
