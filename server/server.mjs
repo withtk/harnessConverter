@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
 import { PROFILES_ROOT, citedPaths, estimateTokens, fingerprint, historyPathFor, kindOf, listProfiles, migrateProfileDirs, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
-import { KINDS, countEntries, detectKind, isKind, kindLabel } from './kinds.mjs';
+import { KINDS, countEntries, detectKind, kindLabel } from './kinds.mjs';
 import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, saveArchive, updateDesc } from './archive.mjs';
 
 // 이 파일은 server/ 아래에 있다. .runs/·.settings.json·web/dist·scripts/ 는 프로젝트 루트 기준
@@ -1142,6 +1142,18 @@ async function finishRound(job) {
   await writeRound(job.config.asis, r);
 }
 
+/** AS-IS 종류(전공정·후공정)를 하네스가 정한다. 파일로 판별한 것이 먼저, 판별이 안 되면 예전에 기록한 것.
+    fresh 가 아니면 기록된 값을 그대로 쓴다(실행마다 다시 훑지 않게) */
+async function decideKind(root, { fresh = false } = {}) {
+  const saved = kindOf(root);
+  if (saved && !fresh) return saved;
+  const d = await detectKind(root);
+  const k = d.kind || saved;
+  if (!k) throw new Error(`전공정(Vert.x)인지 후공정(JSP)인지 알 수 없습니다 — JSP도 Java도 없습니다 (${d.evidence}). AS-IS 경로를 확인하세요`);
+  if (saved && d.kind && saved !== d.kind) console.log(`종류 바뀜: ${root} ${kindLabel(saved)} → ${kindLabel(d.kind)} (${d.evidence})`);
+  return registerAsis(root, k);
+}
+
 async function createJob(body) {
   // 이 콘솔은 분석까지만: 전체 구조 분석(analyze) · JSP 분석 라운드(learn)
   const kind = body.kind === 'analyze' ? 'analyze' : body.kind === 'learn' ? 'learn' : null;
@@ -1160,8 +1172,8 @@ async function createJob(body) {
   if (learn) Object.assign(c, { prompt: String(body.filePrompt || ''), mergePrompt: String(body.mergePrompt || ''), mergeOnly: !!body.roundId });
   if (learn ? (!c.mergeOnly && !c.prompt.trim()) || !c.mergePrompt.trim() : !c.prompt.trim()) throw new Error(analyze ? '분석 프롬프트가 비어 있습니다' : '파일 분석 프롬프트(파일별·종합)가 비어 있습니다');
   if (!body.asis || !(await fs.stat(c.asis).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
-  // 프로젝트 종류(전공정·후공정): 화면이 보낸 값, 없으면 열 때 기록한 값. 결과 폴더·규칙·노트 형식이 이것으로 정해진다
-  c.asisKind = await registerAsis(c.asis, body.asisKind);
+  // 프로젝트 종류(전공정·후공정)는 하네스가 정한다: 열 때(스캔) 판별해 기록한 값, 없으면 지금 판별. 결과 폴더·규칙·노트 형식이 이것으로 정해진다
+  c.asisKind = await decideKind(c.asis);
   if (c.tobe === c.asis) throw new Error('TO-BE는 AS-IS와 달라야 합니다');
   c.scanDirs = c.asisKind === 'post' ? await resolveScanDirs(c.asis, body.scanDirs) : []; // 분석할 폴더는 후공정만
   tokenize(c.command);
@@ -1380,12 +1392,12 @@ async function route(req, res, url) {
     const start = init && (await fs.stat(path.resolve(init)).catch(() => null))?.isDirectory() ? path.resolve(init) : '';
     return { path: await pickFolder(start) };
   }
-  // 프로젝트 종류 판별: 기록된 종류가 있으면 그것, 없으면 파일로 추정 (사람이 프로젝트 팝업에서 고친다)
+  // 프로젝트 종류 미리보기(프로젝트 팝업): 파일로 판별한 종류. 기록은 스캔할 때 한다
   if (req.method === 'GET' && url.pathname === '/api/kind') {
     const root = path.resolve(String(url.searchParams.get('asis') || ''));
     if (!url.searchParams.get('asis') || !(await fs.stat(root).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
     const d = await detectKind(root), saved = kindOf(root);
-    return { kind: saved || d.kind, saved: !!saved, detected: d.kind, evidence: d.evidence };
+    return { kind: d.kind || saved, saved, detected: d.kind, evidence: d.evidence };
   }
   if (req.method === 'POST' && url.pathname === '/api/scan') {
     const b = await readBody(req);
@@ -1393,8 +1405,8 @@ async function route(req, res, url) {
     if (!b.asis || !(await fs.stat(root).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
     const parseExts = v => String(v).split(',').map(s => s.trim().toLowerCase()).filter(Boolean).map(s => s.startsWith('.') ? s : '.' + s);
     const include = new Set((Array.isArray(b.includeDirs) ? b.includeDirs : []).map(d => path.resolve(root, String(d))));
-    // 종류를 기록하고(안 주면 기록된 것), 확장자는 종류가 정한다: 후공정 .jsp, 전공정 .java. 설정에서 직접 적었으면 그것
-    const kind = await registerAsis(root, isKind(b.kind) ? b.kind : undefined);
+    // 종류는 열 때마다 파일로 판별해 기록한다(사람이 고르지 않음). 확장자는 종류가 정한다: 후공정 .jsp, 전공정 .java. 설정에서 직접 적었으면 그것
+    const kind = await decideKind(root, { fresh: true });
     // 분석할 폴더(예: apx3)는 후공정만. 전공정은 레포 하나가 곧 분석 범위라 늘 전체
     const scanDirs = kind === 'post' ? await resolveScanDirs(root, b.scanDirs, { strict: true }) : [];
     const auto = !String(b.exts || '').trim();

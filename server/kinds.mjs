@@ -31,11 +31,15 @@ export function countEntries(text) {
   return n;
 }
 
-/* ---------- 종류 판별 (프로젝트를 열 때, LLM 없음) ----------
-   .jsp 가 있으면 후공정, io.vertx 를 import 하는 .java 가 있으면 전공정. 둘 다면 많은 쪽, 둘 다 없으면 모름(사람이 고른다) */
+/* ---------- 종류 판별 (프로젝트를 열 때, LLM 없음 · 사람이 고르지 않는다) ----------
+   종류는 둘뿐이므로 늘 둘 중 하나로 정한다.
+   1) .jsp 가 있으면 후공정. 단 io.vertx 를 import 하는 .java 가 .jsp 보다 많으면 전공정
+   2) .jsp 가 없으면 전공정: Vert.x import, 빌드 파일(pom.xml·build.gradle)의 io.vertx 의존성, 그도 없으면 .java 가 있는 것만으로
+   3) .jsp 도 .java 도 없으면 AS-IS 경로가 틀린 것 → 모름(null) */
 const SKIP = new Set(['node_modules', '.git', '.svn', 'target', 'build', 'dist', 'out', 'bin', '.idea', '.gradle', '.vscode']);
 export async function detectKind(root, { maxFiles = 20000, maxJavaRead = 600 } = {}) {
-  let jsp = 0, java = 0, vertx = 0, seen = 0, javaRead = 0;
+  let jsp = 0, java = 0, vertx = 0, seen = 0, javaRead = 0, buildVertx = false;
+  const BUILD = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts']);
   async function go(dir) {
     let ents; try { ents = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
     for (const e of ents) {
@@ -45,6 +49,7 @@ export async function detectKind(root, { maxFiles = 20000, maxJavaRead = 600 } =
       if (!e.isFile()) continue;
       seen++;
       const ext = path.extname(e.name).toLowerCase();
+      if (BUILD.has(e.name) && !buildVertx) buildVertx = /io\.vertx/.test(await fs.readFile(p, 'utf8').catch(() => ''));
       if (ext === '.jsp') jsp++;
       else if (ext === '.java') {
         java++;
@@ -61,6 +66,7 @@ export async function detectKind(root, { maxFiles = 20000, maxJavaRead = 600 } =
   }
   await go(path.resolve(root));
   const evidence = [`JSP ${jsp}개`, `Java ${java}개${javaRead < java ? ` (앞 ${javaRead}개 확인)` : ''}`, `Vert.x import ${vertx}개`];
-  const kind = jsp && jsp >= vertx ? 'post' : vertx ? 'pre' : null;
-  return { kind, evidence: evidence.join(' · '), counts: { jsp, java, vertx } };
+  if (buildVertx) evidence.push('빌드 파일에 io.vertx 의존성');
+  const kind = jsp ? (vertx > jsp ? 'pre' : 'post') : (vertx || buildVertx || java) ? 'pre' : null;
+  return { kind, evidence: evidence.join(' · '), counts: { jsp, java, vertx, buildVertx } };
 }

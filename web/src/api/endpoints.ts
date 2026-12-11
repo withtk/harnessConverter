@@ -16,9 +16,10 @@ export const harnessApi = {
   /** OS 기본 폴더 선택 창 (서버 컴퓨터에 뜬다). 취소하면 path: null */
   pickFolder: (init: string) => request<{ path: string | null }>('/api/fs/pick', { init }),
   /** 종류를 주면 그 종류로 기록하고 스캔한다(확장자도 종류대로). 안 주면 기록된 종류 */
-  scan: (asis: string, kind: AsisKind | '', exts: string, scanDirs: string, includeDirs: string[] = []) =>
-    request<ScanResult>('/api/scan', { asis, ...(kind && { kind }), exts, scanDirs, includeDirs }),
-  /** 프로젝트 팝업: 이 경로의 종류(기록된 것 또는 파일로 추정) */
+  /** 종류(전공정·후공정)는 서버가 파일로 판별해 결과에 담아 준다 */
+  scan: (asis: string, exts: string, scanDirs: string, includeDirs: string[] = []) =>
+    request<ScanResult>('/api/scan', { asis, exts, scanDirs, includeDirs }),
+  /** 프로젝트 팝업: 이 경로의 종류 미리보기(파일로 판별) */
   kind: (asis: string) => request<KindGuess>(`/api/kind?asis=${q(asis)}`),
 
   getSettings: () => request<ConsoleSettings>('/api/settings'),

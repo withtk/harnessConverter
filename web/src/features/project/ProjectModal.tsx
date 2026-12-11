@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Group, Input, Modal, Pill, SegmentedControl, Stack, Text } from '@mantine/core';
+import { Alert, Badge, Button, Group, Input, Modal, Pill, Stack, Text } from '@mantine/core';
 import { harnessApi } from '@/api/endpoints';
 import { KIND_LABEL, KIND_TECH, type AsisKind, type KindGuess } from '@/api/types';
 import { PathField, TextField } from '@/components';
@@ -17,13 +17,13 @@ export function projectLabel(asis: string, tobe: string, scanDirs: string, kind:
   return `${kind ? `[${KIND_LABEL[kind]}] ` : ''}${folderName(asis)}${dirs} → ${tobe.trim() ? folderName(tobe) : 'TO-BE 미지정'}`;
 }
 
-/** 종류 고르기: 경로를 바꾸면 기록된 종류(또는 파일로 추정한 것)를 채운다. 사람이 바꿀 수 있다 */
+/** 종류: 하네스가 AS-IS 파일을 보고 정한다(사람이 고르지 않음). 경로를 바꾸면 다시 판별해 보여 준다 */
 function KindField({ asis, value, onChange }: { asis: string; value: AsisKind | ''; onChange: (k: AsisKind | '') => void }) {
   const [guess, setGuess] = useState<KindGuess | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     const p = asis.trim();
-    setGuess(null); setError('');
+    setGuess(null); setError(''); onChange('');
     if (!p) return;
     let live = true;
     const t = setTimeout(() => {
@@ -32,19 +32,19 @@ function KindField({ asis, value, onChange }: { asis: string; value: AsisKind | 
     }, 300);
     return () => { live = false; clearTimeout(t); };
   }, [asis]); // eslint-disable-line react-hooks/exhaustive-deps
-  const note = error ? '' : !guess ? (asis.trim() ? '확인하는 중…' : '')
-    : guess.saved ? `예전에 ${KIND_LABEL[guess.kind!]}으로 연 프로젝트입니다 · ${guess.evidence}`
-    : guess.detected ? `파일로 보아 ${KIND_LABEL[guess.detected]}입니다 · ${guess.evidence}`
-    : `종류를 알 수 없습니다. 직접 고르세요 · ${guess.evidence}`;
+  if (!asis.trim()) return null;
+  const changed = guess?.saved && guess.detected && guess.saved !== guess.detected;
   return (
-    <Input.Wrapper label="종류" description={note || undefined} error={!value && guess && !error ? '전공정·후공정 중 하나를 고르세요' : undefined}>
-      <SegmentedControl
-        mt={4}
-        fullWidth
-        value={value}
-        onChange={v => onChange(v as AsisKind)}
-        data={(['pre', 'post'] as const).map(k => ({ value: k, label: `${KIND_LABEL[k]} · ${KIND_TECH[k]}` }))}
-      />
+    <Input.Wrapper
+      label="종류 (자동 판별)"
+      description={guess ? `${guess.evidence}${changed ? ` · 예전엔 ${KIND_LABEL[guess.saved!]}으로 열었던 경로입니다. 지난 결과는 ${KIND_LABEL[guess.detected!]} 쪽으로 옮깁니다` : ''}` : undefined}
+      error={error || (guess && !guess.kind ? 'JSP도 Java도 없어 전공정·후공정을 알 수 없습니다. AS-IS 경로를 확인하세요' : undefined)}
+    >
+      <Group gap="xs" mt={4}>
+        {value
+          ? <Badge size="lg" variant="light" tt="none" color={value === 'pre' ? 'teal' : 'blue'}>{KIND_LABEL[value]} · {KIND_TECH[value]}</Badge>
+          : !error && <Text size="sm" c="dimmed">{guess ? '' : '판별하는 중…'}</Text>}
+      </Group>
     </Input.Wrapper>
   );
 }
@@ -132,7 +132,7 @@ export function ProjectModal() {
       closeOnClickOutside={!first}
     >
       <Stack gap="sm">
-        {first && <Text size="sm" c="dimmed">분석할 레거시 소스를 고르세요. 전공정(Vert.x)은 레포 하나씩, 후공정(JSP)은 레포 하나를 엽니다. 결과는 종류·프로젝트별로 쌓입니다.</Text>}
+        {first && <Text size="sm" c="dimmed">분석할 레거시 소스를 고르세요. 전공정(Vert.x)인지 후공정(JSP)인지는 파일을 보고 알아서 정합니다. 전공정은 레포 하나씩 엽니다. 결과는 종류·프로젝트별로 쌓입니다.</Text>}
         <PathField label="AS-IS 소스 (읽기만 합니다)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
         <RecentPathChips paths={recent.asis} current={asis} onPick={setAsis} onForget={forget('asis')} />
         <KindField asis={asis} value={kind} onChange={setKind} />

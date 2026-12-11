@@ -57,7 +57,7 @@ export function kindOf(asis) {
 }
 
 export const profilePaths = (asis, kind = kindOf(asis)) => {
-  if (!isKind(kind)) throw new Error('이 AS-IS가 전공정인지 후공정인지 모릅니다. 프로젝트를 다시 열어 종류를 고르세요');
+  if (!isKind(kind)) throw new Error('이 AS-IS가 전공정인지 후공정인지 모릅니다. 프로젝트를 다시 열면 하네스가 판별합니다');
   const name = profileName(asis);
   return { ...filesIn(kindDirOf(kind, name), name), kind, rel: `.profiles/${KINDS[kind].dir}/${name}/${name}-profile.md` };
 };
@@ -81,7 +81,7 @@ export async function registerAsis(asis, kind) {
   const abs = path.resolve(asis), name = profileName(abs);
   const prev = kindOf(abs);
   const k = isKind(kind) ? kind : prev;
-  if (!isKind(k)) throw new Error('프로젝트 종류(전공정·후공정)를 고르세요');
+  if (!isKind(k)) throw new Error('프로젝트 종류(전공정·후공정)를 정하지 못했습니다');
   if (prev && prev !== k) {
     const from = kindDirOf(prev, name), to = kindDirOf(k, name);
     if (fss.existsSync(from) && !fss.existsSync(to)) {

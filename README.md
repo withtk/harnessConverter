@@ -73,7 +73,7 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 
 ## AS-IS 종류: 전공정 · 후공정
 
-분석할 AS-IS는 두 종류뿐이고 서로 섞이지 않는다. 프로젝트를 열 때 종류를 고른다(예전에 연 경로면 기록된 종류, 처음이면 파일로 추정한 종류가 채워짐).
+분석할 AS-IS는 두 종류뿐이고 서로 섞이지 않는다. 종류는 사람이 고르지 않고 하네스가 연 폴더의 파일로 정한다(스캔할 때마다 다시 판별해 `.profiles/index.json` 에 기록): `.jsp` 가 있으면 후공정(단 `io.vertx` import 가 더 많으면 전공정), 없으면 전공정. `.jsp` 도 `.java` 도 없으면 경로 오류로 본다.
 
 | | 전공정 | 후공정 |
 |---|---|---|
@@ -325,7 +325,7 @@ claude -p … (하네스)                                ◀── 모델이 판
 |---|---|---|
 | GET | `/api/fs` | 폴더 탐색 (Windows: 드라이브 목록, `"C:\…"` 따옴표·`C:` 처리, 정션 폴더 표시, `$Recycle.Bin` 등 시스템 폴더 숨김) |
 | POST | `/api/fs/pick` | OS 기본 폴더 선택 창 (Windows: PowerShell FolderBrowserDialog / macOS: Finder). 서버 컴퓨터에 뜸 |
-| GET | `/api/kind?asis=` | 종류 판별: 기록된 종류 또는 파일로 추정 `{ kind, saved, detected, evidence }` |
+| GET | `/api/kind?asis=` | 종류 미리보기: 파일로 판별한 종류(안 되면 기록된 것) `{ kind, saved, detected, evidence }` |
 | POST | `/api/scan` | AS-IS 스캔 `{ asis, kind?, exts, scanDirs }` — 종류를 기록하고 그 종류의 확장자로 스캔. `scanDirs`는 후공정만 쓰고 전공정은 무시 |
 | GET·PUT | `/api/settings` | 콘솔 추가 환경변수 |
 | GET·POST | `/api/claude/llm` `/api/claude/test` | Claude Code가 쓰는 LLM, 실제 호출 테스트 |

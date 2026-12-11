@@ -36,7 +36,7 @@ export const useScanStore = create<ScanState>()((set, get) => ({
     set({ scanning: true, error: '' });
     let ok = false;
     try {
-      const r = await harnessApi.scan(cfg.asis, cfg.kind, cfg.exts, scanDirsOf(cfg), dirs);
+      const r = await harnessApi.scan(cfg.asis, cfg.exts, scanDirsOf(cfg), dirs);
       update({ asis: r.root, kind: r.kind });
       // 같은 AS-IS 를 다시 스캔하면 고른 것·보던 것을 그대로 두고, 다른 AS-IS 면 비운다
       const same = prev?.root === r.root;

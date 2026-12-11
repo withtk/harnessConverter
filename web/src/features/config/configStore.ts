@@ -167,7 +167,7 @@ export const scanDirsOf = (c: Pick<HarnessConfig, 'kind' | 'scanDirs'>) => (c.ki
 
 /** 지금 프로젝트 종류 — 프로젝트를 열면 정해진다 */
 export const kindOrThrow = (c: HarnessConfig): AsisKind => {
-  if (!c.kind) throw new Error('프로젝트 종류(전공정·후공정)를 먼저 고르세요');
+  if (!c.kind) throw new Error('프로젝트 종류(전공정·후공정)를 아직 모릅니다. 프로젝트를 다시 여세요');
   return c.kind;
 };
 

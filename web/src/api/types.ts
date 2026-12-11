@@ -482,11 +482,11 @@ export interface ProfileListItem {
   notes: boolean;
 }
 
-/** 프로젝트 팝업: 기록된 종류(있으면) 또는 파일로 추정한 종류 */
+/** 프로젝트 팝업: 하네스가 파일로 판별한 종류(판별이 안 되면 예전에 기록한 것) */
 export interface KindGuess {
   kind: AsisKind | null;
-  /** 예전에 이 경로를 이 종류로 연 적이 있음 */
-  saved: boolean;
+  /** 예전에 이 경로를 연 종류(없으면 null) */
+  saved: AsisKind | null;
   detected: AsisKind | null;
   evidence: string;
 }
