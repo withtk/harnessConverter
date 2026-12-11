@@ -1,15 +1,19 @@
 import { ActionIcon, Group, Modal, Text, Tooltip } from '@mantine/core';
 import { IconArrowLeft } from '@/components/icons';
 import { ProfilePage } from '../profile/ProfileModal';
+import { ProfileListPage } from '../profile/ProfileList';
+import { JobFilePage } from './JobFilePage';
 import { RoundPage } from '../learn/RoundPage';
 import { useDocStore, type DocPage } from './docStore';
 import { DocView } from './DocView';
 
-const ROOT_LABEL = { tobe: 'TO-BE', analysis: '콘솔 분석 폴더 (AS-IS별)', profile: '콘솔 프로필 폴더', asis: 'AS-IS (읽기 전용)', file: '규칙 파일' } as const;
+const ROOT_LABEL = { tobe: 'TO-BE', analysis: '콘솔 분석 폴더 (AS-IS별)', profile: '콘솔 프로필 폴더', profiles: '콘솔 .profiles (읽기 전용)', asis: 'AS-IS (읽기 전용)', file: '규칙 파일' } as const;
 
 function pageTitle(p: DocPage) {
   if (p.type === 'profile') return 'AS-IS 프레임워크 프로필';
   if (p.type === 'round') return `분석 기록 ${p.id.toUpperCase()}`;
+  if (p.type === 'profiles') return '프로젝트별 프로필';
+  if (p.type === 'jobfile') return p.rel.split('/').pop() ?? p.rel;
   return p.ref.title ?? p.ref.path.split('/').pop() ?? p.ref.path;
 }
 
@@ -43,6 +47,8 @@ export function DocModal() {
       {page?.type === 'doc' && <DocView key={`${page.ref.root}:${page.ref.path}`} docRef={page.ref} />}
       {page?.type === 'profile' && <ProfilePage />}
       {page?.type === 'round' && <RoundPage key={page.id} id={page.id} />}
+      {page?.type === 'profiles' && <ProfileListPage />}
+      {page?.type === 'jobfile' && <JobFilePage key={`${page.jobId}:${page.rel}`} jobId={page.jobId} rel={page.rel} />}
     </Modal>
   );
 }

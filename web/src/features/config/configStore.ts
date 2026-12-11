@@ -22,7 +22,7 @@ export interface HarnessConfig {
   timeoutMin: number | string;
   /** AS-IS 분석(프로필 작성) 지시 */
   analyzePrompt: string;
-  /** JSP 분석마다 AS-IS 프로필(콘솔 .profiles/…/asis-profile.md)을 컨텍스트에 강제로 포함 */
+  /** JSP 분석마다 AS-IS 프로필(콘솔 .profiles/<이름>/<이름>-profile.md)을 컨텍스트에 강제로 포함 */
   useProfile: boolean;
   /** JSP 분석: 파일별 분석 노트 지시 */
   learnFilePrompt: string;
@@ -38,11 +38,11 @@ const harnessDefaults = () => {
   };
 };
 
-/** 스캔 대상 폴더 기본값 — 사무실 AS-IS의 주 분석 대상 */
-const DEFAULT_SCAN_DIRS = 'apx3';
+/** 스캔 대상 폴더 기본값 — 비움 = AS-IS 전체 (특정 프로젝트 폴더 이름을 기본으로 두지 않는다) */
+const DEFAULT_SCAN_DIRS = '';
 
 const DEFAULTS: HarnessConfig = {
-  asis: '', tobe: '', exts: '.jsp', scanDirs: DEFAULT_SCAN_DIRS, context: '', rules: '',
+  asis: '', tobe: '', exts: '', scanDirs: DEFAULT_SCAN_DIRS, context: '', rules: '',
   ...harnessDefaults(),
   concurrency: 1, timeoutMin: 0, useProfile: true,
 };
@@ -71,6 +71,14 @@ function load(): HarnessConfig {
   const { prompt: _p, bePrompt: _b, fePrompt: _f, verify: _v, feVerify: _fv, reference: _r, screenMap: _s, cwd: _c, ...rest } =
     saved as Partial<HarnessConfig> & Record<'prompt' | 'bePrompt' | 'fePrompt' | 'verify' | 'feVerify' | 'reference' | 'screenMap' | 'cwd', unknown>;
   const c = { ...DEFAULTS, ...rest };
+  // 예전 기본값(JSP 전용)을 그대로 두었던 설정은 한 번만 새 기본값으로: 확장자 .jsp → 자동, 분석 폴더 apx3 → 전체,
+  // 손대지 않은 예전 기본 프로필 분석 프롬프트(JSP 전제) → 지금 기본값(프로젝트 종류를 가정하지 않음)
+  if (!storage.get('jspDefaultsCleared', false)) {
+    storage.set('jspDefaultsCleared', true);
+    if (String(c.exts).trim() === '.jsp') c.exts = '';
+    if (String(c.scanDirs).trim() === 'apx3') c.scanDirs = '';
+  }
+  if (/^레거시\(AS-IS\) 프로젝트를 분석해서 "AS-IS 프레임워크 프로필"을 쓴다\.\n이 프로필은 이후 JSP 화면을/.test(c.analyzePrompt ?? '')) c.analyzePrompt = DEFAULT_ANALYZE_PROMPT;
   return {
     ...c,
     stdin: !!c.stdin,

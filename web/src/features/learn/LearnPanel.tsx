@@ -17,9 +17,9 @@ export function LearnPanel() {
   return (
     <>
       <Toolbar>
-        <Text size="sm" fw={600}>JSP 분석 실행 기록</Text>
+        <Text size="sm" fw={600}>파일별 분석 실행 기록</Text>
         <HelpTip help="learnRounds" />
-        <Text size="xs" c="dimmed">{asis ? `${status?.dir || '.profiles/<AS-IS별>'}/rounds` : 'AS-IS 경로를 입력하세요'} · {rounds.length}개</Text>
+        <Text size="xs" c="dimmed">{asis ? `${status?.dir || '.profiles/<AS-IS 폴더 이름>'}/rounds` : 'AS-IS 경로를 입력하세요'} · {rounds.length}개</Text>
         <Toolbar.Spacer />
         <Button variant="default" size="xs" loading={loading} onClick={() => void load()}>새로고침</Button>
       </Toolbar>
@@ -29,7 +29,7 @@ export function LearnPanel() {
         </Alert>
       )}
       {status?.asisMismatch && <Alert color="orange" mb="sm" p="xs">다른 AS-IS 경로로 분석한 기록이 섞여 있습니다.</Alert>}
-      <ListPanel empty={!rounds.length && '분석 기록이 없습니다 — 왼쪽 목록에서 JSP 몇 개를 고르고 "분석 실행"을 누르세요'}>
+      <ListPanel empty={!rounds.length && '분석 기록이 없습니다 — 왼쪽 목록에서 파일 몇 개를 고르고 "분석 실행"을 누르세요'}>
         {rounds.map(r => (
           <ListRow
             key={r.id}

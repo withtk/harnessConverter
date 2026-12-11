@@ -38,7 +38,7 @@ export function DonePanel() {
           <Table striped highlightOnHover stickyHeader fz="sm">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>JSP</Table.Th>
+                <Table.Th>파일</Table.Th>
                 <Table.Th w={90}>분석</Table.Th>
                 <Table.Th w={110} />
               </Table.Tr>

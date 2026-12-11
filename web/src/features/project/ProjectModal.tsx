@@ -99,7 +99,7 @@ export function ProjectModal() {
         {first && <Text size="sm" c="dimmed">분석할 레거시 소스를 고르세요. 분석 결과는 이 콘솔 안에 AS-IS별로 쌓여, 다음에 같은 AS-IS를 열면 그대로 보입니다. 한 번 고르면 이 브라우저에 저장됩니다.</Text>}
         <PathField label="AS-IS 소스 (읽기만 합니다)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
         <RecentPathChips paths={recent.asis} current={asis} onPick={setAsis} onForget={forget('asis')} />
-        <TextField mono label="그중 분석할 폴더 (선택)" help="scanDirs" placeholder="apx3 — 비우면 AS-IS 전체" value={scanDirs} onChange={setScanDirs} />
+        <TextField mono label="그중 분석할 폴더 (선택)" help="scanDirs" placeholder="비우면 AS-IS 전체 (예: src/main/java/com/x/api)" value={scanDirs} onChange={setScanDirs} />
         <PathField label="TO-BE (참고용, 읽기만 — 비워도 됨)" help="tobe" placeholder="/work/new-shop" value={tobe} onChange={setTobe} />
         <RecentPathChips paths={recent.tobe} current={tobe} onPick={setTobe} onForget={forget('tobe')} />
         {same && <Alert color="red" p="xs">TO-BE는 AS-IS와 다른 폴더여야 합니다.</Alert>}

@@ -49,7 +49,7 @@ export const useScanStore = create<ScanState>()((set, get) => ({
       });
       if (!same) {
         const fragments = r.files.filter(isFragment).length;
-        toast(`JSP ${r.files.length}개를 찾았습니다${fragments ? ` (그중 include 조각 ${fragments}개)` : ''}`);
+        toast(`${r.exts ?? ''} 파일 ${r.files.length}개를 찾았습니다${r.autoExts ? ' (확장자 자동)' : ''}${fragments ? ` (그중 include 조각 ${fragments}개)` : ''}`);
       }
       ok = true;
     } catch (e) {

@@ -9,35 +9,44 @@ export const SKIP_DIRS = new Set(['node_modules', '.git', '.svn', 'target', 'bui
 const TEXT_EXT = new Set(['.java', '.jsp', '.jspf', '.inc', '.tag', '.tld', '.xml', '.js', '.properties', '.html', '.htm', '.sql', '.gradle', '.xfdl', '.xjs', '.json', '.yml', '.yaml']);
 const MAX_FILES = 40000, MAX_READ = 256 * 1024;
 
-/* ---------- 프로필·분석 결과 위치 (콘솔 아래 .profiles/<AS-IS별>/) ---------- */
-// 프로필은 AS-IS를 설명하는 문서라 AS-IS 경로로 찾는다. TO-BE 저장소를 바꿔도 같은 프로필을 쓰고, TO-BE에는 생성 코드만 남는다.
-// AS-IS는 읽기 전용이라 그 안에 쓰지 않는다.
+/* ---------- 프로필·분석 결과 위치 (콘솔 아래 .profiles/<AS-IS 최상위 폴더 이름>/) ----------
+   AS-IS 프로젝트 폴더 이름이 곧 분류다: /work/legacy-shop → .profiles/legacy-shop/legacy-shop-profile.md
+   경로가 바뀌어도(다른 PC·임시 폴더) 이름이 같으면 같은 결과를 그대로 불러온다. 이름이 같은 다른 프로젝트는 같은 폴더를 쓴다.
+   프로필을 새로 쓰거나 승인으로 바꿀 때마다 이전 것은 profile-history/ 에 시각을 붙여 쌓는다.
+   AS-IS는 읽기 전용이라 그 안에 쓰지 않는다. */
 export const PROFILES_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.profiles'); // 프로젝트 루트/.profiles
-const profileKey = asis => {
-  const abs = path.resolve(asis);
-  const slug = (path.basename(abs) || 'root').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 40);
-  return `${slug}-${crypto.createHash('sha1').update(abs).digest('hex').slice(0, 10)}`;
-};
-const filesIn = dir => ({
-  dir,
-  profile: path.join(dir, 'asis-profile.md'),
-  prev: path.join(dir, 'asis-profile.prev.md'),
+const safeName = s => (s || 'root').replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^\.+/, '_').slice(0, 80);
+export const profileName = asis => safeName(path.basename(path.resolve(asis)));
+const filesIn = (dir, name) => ({
+  dir, name,
+  profile: path.join(dir, `${name}-profile.md`),
+  history: path.join(dir, 'profile-history'),
   meta: path.join(dir, 'profile.json'),
-  fpMd: path.join(dir, 'fingerprint.md'),
+  fpMd: path.join(dir, `${name}-fingerprint.md`),
   fpJson: path.join(dir, 'fingerprint.json'),
 });
 export const profilePaths = asis => {
-  const key = profileKey(asis);
-  return { ...filesIn(path.join(PROFILES_ROOT, key)), rel: `.profiles/${key}/asis-profile.md` };
+  const name = profileName(asis);
+  return { ...filesIn(path.join(PROFILES_ROOT, name), name), rel: `.profiles/${name}/${name}-profile.md` };
 };
+const stamp = (t = new Date()) => {
+  const p = n => String(n).padStart(2, '0');
+  return `${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}-${p(t.getHours())}${p(t.getMinutes())}${p(t.getSeconds())}`;
+};
+/** 지금 프로필을 쌓아 둘 이력 파일 경로: profile-history/<이름>-profile-<시각>-<왜>.md */
+export async function historyPathFor(P, why) {
+  await fs.mkdir(P.history, { recursive: true });
+  let f = path.join(P.history, `${P.name}-profile-${stamp()}-${why}.md`);
+  for (let i = 2; await fs.stat(f).then(() => true, () => false); i++) f = path.join(P.history, `${P.name}-profile-${stamp()}-${why}-${i}.md`);
+  return f;
+}
 
 /* ---------- AS-IS → 폴더 맵핑 (.profiles/index.json) ----------
-   폴더 이름은 AS-IS 절대 경로로 정해지므로(이름-해시) 같은 AS-IS를 고르면 늘 같은 폴더를 찾는다.
-   index.json 은 어느 폴더가 어느 AS-IS인지 사람이 보고 찾을 수 있게 남기는 목록이다 */
+   폴더는 AS-IS 폴더 이름으로 정해진다. index.json 은 그 이름으로 어느 경로들을 열었는지 사람이 보는 기록이다 */
 const INDEX = path.join(PROFILES_ROOT, 'index.json');
 let indexWrites = Promise.resolve();
 export function registerAsis(asis) {
-  const abs = path.resolve(asis), key = profileKey(abs);
+  const abs = path.resolve(asis), key = profileName(abs);
   const run = indexWrites.then(async () => {
     const m = JSON.parse(await fs.readFile(INDEX, 'utf8').catch(() => '{}')) || {};
     if (m[abs]?.dir === key) return;
@@ -49,21 +58,108 @@ export function registerAsis(asis) {
   return run.catch(() => {});
 }
 
+/** 예전 저장 구조(.profiles/<이름>-<해시10>/asis-profile.md …)를 .profiles/<이름>/ 으로 한 번 옮긴다.
+    같은 이름 폴더가 여럿이면 최근 것을 먼저 옮기고, 이미 있는 파일은 덮지 않는다(남은 것은 그 자리에 둔다) */
+export async function migrateProfileDirs(log = () => {}) {
+  const entries = await fs.readdir(PROFILES_ROOT, { withFileTypes: true }).catch(() => []);
+  const old = [];
+  for (const e of entries) {
+    const m = e.isDirectory() && e.name.match(/^(.+)-[0-9a-f]{10}$/);
+    if (m) old.push({ dir: path.join(PROFILES_ROOT, e.name), name: safeName(m[1]), mtime: (await fs.stat(path.join(PROFILES_ROOT, e.name))).mtimeMs });
+  }
+  old.sort((a, b) => b.mtime - a.mtime);
+  const exists = p => fs.stat(p).then(() => true, () => false);
+  const moveTree = async (from, to) => {
+    let left = 0;
+    for (const e of await fs.readdir(from, { withFileTypes: true })) {
+      const src = path.join(from, e.name), dst = path.join(to, e.name);
+      if (!(await exists(dst))) { await fs.mkdir(to, { recursive: true }); await fs.rename(src, dst); }
+      else if (e.isDirectory() && (await fs.stat(dst)).isDirectory()) left += await moveTree(src, dst);
+      else left++;
+    }
+    if (!left) await fs.rmdir(from).catch(() => {});
+    return left;
+  };
+  for (const o of old) {
+    const P = filesIn(path.join(PROFILES_ROOT, o.name), o.name);
+    // 파일 이름도 새 규칙으로: asis-profile.md → <이름>-profile.md, fingerprint.md → <이름>-fingerprint.md, .prev → 이력
+    const ren = async (a, b) => { if (await exists(a) && !(await exists(b))) await fs.rename(a, b); };
+    await ren(path.join(o.dir, 'asis-profile.md'), path.join(o.dir, path.basename(P.profile)));
+    await ren(path.join(o.dir, 'fingerprint.md'), path.join(o.dir, path.basename(P.fpMd)));
+    if (await exists(path.join(o.dir, 'asis-profile.prev.md'))) {
+      await fs.mkdir(path.join(o.dir, 'profile-history'), { recursive: true });
+      await ren(path.join(o.dir, 'asis-profile.prev.md'), path.join(o.dir, 'profile-history', `${o.name}-profile-prev.md`));
+    }
+    const left = await moveTree(o.dir, P.dir).catch(e => (log(`프로필 폴더 옮기기 실패 ${o.dir}: ${e.message}`), -1));
+    // 겹쳐서 못 옮긴 파일은 지우지 않고 <이름>/_old/<예전 폴더>/ 에 모아 둔다 (목록·다음 정리에 다시 안 걸리게)
+    if (left > 0) await fs.mkdir(path.join(P.dir, '_old'), { recursive: true }).then(() => fs.rename(o.dir, path.join(P.dir, '_old', path.basename(o.dir)))).catch(() => {});
+    log(left > 0 ? `프로필 폴더 ${path.basename(o.dir)} → ${o.name}/ (겹친 파일 ${left}개는 ${o.name}/_old/ 에 둠)` : `프로필 폴더 ${path.basename(o.dir)} → ${o.name}/`);
+  }
+  if (old.length) {
+    const m = JSON.parse(await fs.readFile(INDEX, 'utf8').catch(() => '{}')) || {};
+    for (const [abs, v] of Object.entries(m)) v.dir = profileName(abs);
+    await fs.writeFile(INDEX, JSON.stringify(m, null, 2)).catch(() => {});
+  }
+}
+
+/** 프로필 목록: .profiles/ 아래 프로젝트(폴더 이름)마다 지금 프로필과 쌓인 이력 */
+export async function listProfiles() {
+  const index = JSON.parse(await fs.readFile(INDEX, 'utf8').catch(() => '{}')) || {};
+  const out = [];
+  for (const e of await fs.readdir(PROFILES_ROOT, { withFileTypes: true }).catch(() => [])) {
+    if (!e.isDirectory() || e.name.startsWith('_') || e.name.startsWith('.')) continue;
+    const P = filesIn(path.join(PROFILES_ROOT, e.name), e.name);
+    const st = await fs.stat(P.profile).catch(() => null);
+    const history = [];
+    for (const h of await fs.readdir(P.history).catch(() => [])) {
+      if (!h.endsWith('.md')) continue;
+      const hs = await fs.stat(path.join(P.history, h)).catch(() => null);
+      if (hs?.isFile()) history.push({ path: `${e.name}/profile-history/${h}`, file: h, mtime: hs.mtimeMs, size: hs.size });
+    }
+    history.sort((a, b) => b.mtime - a.mtime);
+    const meta = JSON.parse(await fs.readFile(P.meta, 'utf8').catch(() => 'null'));
+    const paths = Object.entries(index).filter(([, v]) => v.dir === e.name).sort((a, b) => b[1].at - a[1].at).map(([k]) => k);
+    out.push({
+      name: e.name, paths,
+      profile: st ? { path: `${e.name}/${path.basename(P.profile)}`, file: path.basename(P.profile), mtime: st.mtimeMs, size: st.size, ok: meta?.validation?.ok ?? null } : null,
+      history,
+      notes: await fs.stat(path.join(P.dir, 'screens')).then(() => true, () => false),
+    });
+  }
+  return out.sort((a, b) => (b.profile?.mtime ?? 0) - (a.profile?.mtime ?? 0) || a.name.localeCompare(b.name));
+}
+
+/** 쌓인 이력 하나를 지금 프로필로 불러온다. 지금 것은 이력에 쌓고, 불러온 파일은 이력에 그대로 남는다 */
+export async function restoreProfile(asis, file) {
+  const P = profilePaths(asis);
+  const src = path.join(P.history, path.basename(String(file)));
+  const text = await fs.readFile(src, 'utf8').catch(() => null);
+  if (text == null) throw new Error(`이력 파일이 없습니다: ${file}`);
+  if (await fs.stat(P.profile).then(() => true, () => false)) await fs.rename(P.profile, await historyPathFor(P, 'before-restore'));
+  await fs.writeFile(P.profile, text);
+  const meta = JSON.parse(await fs.readFile(P.meta, 'utf8').catch(() => 'null')) || {};
+  await fs.writeFile(P.meta, JSON.stringify({ ...meta, asis: path.resolve(asis), restoredFrom: path.basename(src), restoredAt: Date.now(), validation: await validateProfile(text, path.resolve(asis)) }, null, 2));
+  return readProfile(asis);
+}
+
 /** 예전 위치(TO-BE/.harness/)의 프로필을 콘솔로 한 번 복사해 온다. 같은 AS-IS로 분석한 것만. 원본은 지우지 않는다 */
 async function importLegacyProfile(asis, tobe) {
   if (!tobe) return null;
-  const P = profilePaths(asis), L = filesIn(path.join(path.resolve(tobe), '.harness'));
+  const P = profilePaths(asis), H = path.join(path.resolve(tobe), '.harness');
+  const L = { profile: path.join(H, 'asis-profile.md'), meta: path.join(H, 'profile.json'), fpMd: path.join(H, 'fingerprint.md'), fpJson: path.join(H, 'fingerprint.json') };
   if (await fs.stat(P.profile).catch(() => null) || !(await fs.stat(L.profile).catch(() => null))) return null;
   const meta = JSON.parse(await fs.readFile(L.meta, 'utf8').catch(() => 'null'));
   if (meta?.asis && path.resolve(meta.asis) !== path.resolve(asis)) return null;
   await fs.mkdir(P.dir, { recursive: true });
-  for (const k of ['profile', 'prev', 'meta', 'fpMd', 'fpJson']) await fs.copyFile(L[k], P[k]).catch(() => {});
+  for (const k of ['profile', 'meta', 'fpMd', 'fpJson']) await fs.copyFile(L[k], P[k]).catch(() => {});
   return L.profile;
 }
 
 /* ---------- 이름 있는 프레임워크·라이브러리 단서 (있으면 참고, 없어도 지문은 동작) ---------- */
 const MARKERS = [
   ['NEXCORE', /nexcore/i], ['eGovFrame', /egovframe/i], ['Anyframe', /anyframe/i], ['DevOn', /\bdevon/i], ['ProFrame', /proframe/i],
+  ['Vert.x', /\bio\.vertx\b/], ['Vert.x Web Router', /io\.vertx\.[\w.]*web\.Router\b|\bRouter\.router\(/], ['Vert.x EventBus', /\beventBus\(\)/], ['Netty', /\bio\.netty\b/], ['RxJava', /\bio\.reactivex\b/],
+  ['Quarkus', /\bio\.quarkus\b/], ['Spring WebFlux', /org\.springframework\.web\.reactive/],
   ['Spring MVC', /org\.springframework\.web/], ['Spring', /org\.springframework/], ['Struts 1', /org\.apache\.struts\.(action|tiles)/], ['Struts 2', /org\.apache\.struts2|com\.opensymphony\.xwork2/],
   ['iBatis', /com\.ibatis|<sqlMap\b|sqlMapClient/], ['MyBatis', /org\.apache\.ibatis|<mapper\s+namespace/], ['JPA/Hibernate', /org\.hibernate|javax\.persistence|jakarta\.persistence/],
   ['Tiles', /org\.apache\.tiles|tiles-definitions/], ['SiteMesh', /sitemesh/i], ['JSTL', /java\.sun\.com\/jsp\/jstl|jakarta\.tags\.core/],
@@ -117,8 +213,9 @@ export async function fingerprint(root, onProgress = () => {}, { focus = [] } = 
     imports: tally(), supers: tally(), annos: tally(), sigs: tally(),
     taglibs: tally(), includes: tally(), scripts: tally(), urls: tally(), jsCalls: tally(),
     xml: tally(), webxml: tally(), jars: tally(), deps: tally(), markers: tally(),
+    routes: tally(), buses: tally(),
   };
-  const jsps = [];
+  const jsps = [], entries = [];
 
   let read = 0;
   for (const f of files) {
@@ -143,6 +240,12 @@ export async function fingerprint(root, onProgress = () => {}, { focus = [] } = 
       for (const m of s.matchAll(/\b(?:class|interface)\s+\w+(?:<[^>{]*>)?\s+extends\s+([\w.]+)/g)) T.supers.add('extends ' + m[1].split('.').pop(), f.rel);
       for (const m of s.matchAll(/\bimplements\s+([\w.,\s<>]+?)\s*\{/g)) for (const t of m[1].split(',')) { const n = t.replace(/<.*$/, '').trim().split('.').pop(); if (n) T.supers.add('implements ' + n, f.rel); }
       for (const m of s.matchAll(/@([A-Z]\w+)/g)) if (!ANNO_SKIP.has(m[1])) T.annos.add('@' + m[1], f.rel);
+      // 코드 안의 진입점 등록문 (화면 파일이 없는 백엔드: Vert.x Router·EventBus, 어노테이션 매핑)
+      let entry = 0;
+      for (const m of s.matchAll(/\.(get|post|put|delete|patch|head|options|route|routeWithRegex)\s*\(\s*(?:HttpMethod\.\w+\s*,\s*)?"(\/[^"]*)"/g)) { T.routes.add(`${m[1] === 'route' || m[1] === 'routeWithRegex' ? '' : m[1].toUpperCase() + ' '}${m[2]}`, f.rel); entry++; }
+      for (const m of s.matchAll(/@(Get|Post|Put|Delete|Patch|Request)Mapping\s*\(\s*(?:value\s*=\s*|path\s*=\s*)?\{?\s*"([^"]+)"/g)) { T.routes.add(`${m[1] === 'Request' ? '' : m[1].toUpperCase() + ' '}${m[2]}`, f.rel); entry++; }
+      for (const m of s.matchAll(/\.(consumer|localConsumer|send|request|publish)\s*\(\s*"([^"]+)"/g)) { T.buses.add(`${/consumer/i.test(m[1]) ? '받음' : '보냄'} ${m[2]}`, f.rel); if (/consumer/i.test(m[1])) entry++; }
+      if (entry) entries.push({ rel: f.rel, size: s.length, n: entry });
       // public 메서드 파라미터 타입 모양 — 프레임워크 고유의 요청/응답 객체가 여기서 드러난다
       for (const m of s.matchAll(/public\s+(?:static\s+)?(?:final\s+)?([\w.<>\[\], ?]+?)\s+\w+\s*\(([^)]*)\)\s*(?:throws\s+[\w.,\s]+)?\{/g)) {
         const params = m[2].trim(); if (!params) continue;
@@ -195,6 +298,17 @@ export async function fingerprint(root, onProgress = () => {}, { focus = [] } = 
     if (!samples.includes(pages[i].rel)) { samples.push(pages[i].rel); seenDir.add(path.dirname(pages[i].rel)); }
   }
 
+  // 화면 파일이 없거나 적으면 진입점 등록문이 많은 자바 파일에서 추적용 샘플을 고른다 (서로 다른 폴더)
+  const entrySamples = [];
+  if (samples.length < 2) {
+    const seen = new Set();
+    for (const e of entries.filter(x => inFocus(x.rel)).concat(entries.filter(x => !inFocus(x.rel))).sort((a, b) => b.n - a.n)) {
+      if (entrySamples.length >= 6) break;
+      if (seen.has(path.dirname(e.rel))) continue;
+      entrySamples.push(e.rel); seen.add(path.dirname(e.rel));
+    }
+  }
+
   const json = {
     root, createdAt: Date.now(), files: files.length, textFilesRead: read, truncated: files.length >= MAX_FILES,
     extensions: Object.entries(extCount).sort((a, b) => b[1] - a[1]).slice(0, 25),
@@ -202,6 +316,7 @@ export async function fingerprint(root, onProgress = () => {}, { focus = [] } = 
     markers: T.markers.top(30), imports: T.imports.top(35), supers: T.supers.top(30), signatures: T.sigs.top(15), annotations: T.annos.top(20),
     taglibs: T.taglibs.top(15), includes: T.includes.top(15), scripts: T.scripts.top(15), urls: T.urls.top(12), jsCalls: T.jsCalls.top(25),
     xml: T.xml.top(25), webxml: T.webxml.top(25), jars: T.jars.top(40), deps: T.deps.top(40),
+    routes: T.routes.top(40), buses: T.buses.top(30), entryFiles: entries.length, entrySamples,
     jsp: { total: jsps.length, pages: pages.length, samples }, focus,
   };
   return { json, md: fingerprintMd(json) };
@@ -211,7 +326,7 @@ function fingerprintMd(j) {
   const L = [];
   const sec = (title, rows, fmt) => { if (!rows?.length) return; L.push(`\n## ${title}`); for (const r of rows) L.push('- ' + fmt(r)); };
   const cnt = r => `${r.key} — 파일 ${r.files}개 · 예: \`${r.ex}\``;
-  L.push(`# AS-IS 지문 (하네스 자동 추출)`, `루트: ${j.root}`, `파일 ${j.files}개${j.truncated ? ' (상한 도달, 일부만)' : ''} · 텍스트 ${j.textFilesRead}개 분석 · JSP ${j.jsp.total}개(조각 제외 ${j.jsp.pages}개)`);
+  L.push(`# AS-IS 지문 (하네스 자동 추출)`, `루트: ${j.root}`, `파일 ${j.files}개${j.truncated ? ' (상한 도달, 일부만)' : ''} · 텍스트 ${j.textFilesRead}개 분석${j.jsp.total ? ` · JSP ${j.jsp.total}개(조각 제외 ${j.jsp.pages}개)` : ''}${j.entryFiles ? ` · 진입점 등록문이 있는 자바 파일 ${j.entryFiles}개` : ''}`);
   L.push(`확장자: ${j.extensions.map(([e, n]) => `${e} ${n}`).join(', ')}`);
   sec('폴더 (상위 2단계, 파일 많은 순)', j.dirs, ([d, n, ex]) => `${d} — ${n}개 (${ex.map(([e, c]) => `${e} ${c}`).join(', ')})`);
   sec('이름 있는 프레임워크·라이브러리 단서 (문자열이 나온 파일 수)', j.markers, r => `${r.key} — ${r.files}개 · 예: \`${r.ex}\``);
@@ -219,6 +334,8 @@ function fingerprintMd(j) {
   sec('상속·구현 (기반 클래스가 곧 계층 구조)', j.supers, cnt);
   sec('자주 나오는 public 메서드 시그니처 (요청/응답 객체 모양)', j.signatures, cnt);
   sec('어노테이션', j.annotations, cnt);
+  sec('코드에 등록된 HTTP 진입점 (Router·매핑 어노테이션)', j.routes, cnt);
+  sec('EventBus 주소 (받음 = consumer 등록, 보냄 = send·request·publish)', j.buses, cnt);
   sec('XML 종류 (루트 요소 · DOCTYPE/네임스페이스)', j.xml, cnt);
   sec('web.xml', j.webxml, r => `${r.key}`);
   sec('JSP taglib', j.taglibs, cnt);
@@ -228,8 +345,9 @@ function fingerprintMd(j) {
   sec('화면 JS에서 자주 부르는 함수 (공통 통신·유틸 후보)', j.jsCalls, cnt);
   sec('라이브러리 jar', j.jars, r => `${r.key}`);
   sec('빌드 의존성', j.deps, r => `${r.key}`);
-  if (j.focus?.length) L.push(`\n## 주 이관 대상 폴더\n${j.focus.map(d => `- \`${d}/\``).join('\n')}\n같은 이름의 파일이 다른 폴더에도 있을 수 있다. 샘플 JSP는 이 폴더에서 골랐다.`);
-  if (j.jsp.samples.length) { L.push('\n## 추적용 샘플 JSP (크기·폴더 분산)'); for (const s of j.jsp.samples) L.push(`- \`${s}\``); }
+  if (j.focus?.length) L.push(`\n## 주 이관 대상 폴더\n${j.focus.map(d => `- \`${d}/\``).join('\n')}\n같은 이름의 파일이 다른 폴더에도 있을 수 있다. 추적용 샘플은 이 폴더에서 골랐다.`);
+  if (j.jsp.samples.length) { L.push('\n## 추적용 샘플 화면 파일 (크기·폴더 분산)'); for (const s of j.jsp.samples) L.push(`- \`${s}\``); }
+  if (j.entrySamples?.length) { L.push('\n## 추적용 샘플 진입점 파일 (등록문 많은 순·폴더 분산)'); for (const s of j.entrySamples) L.push(`- \`${s}\``); }
   return L.join('\n') + '\n';
 }
 
@@ -303,12 +421,12 @@ export async function readProfile(asis, legacyTobe = '') {
   const text = await fs.readFile(P.profile, 'utf8').catch(() => null);
   const meta = JSON.parse(await fs.readFile(P.meta, 'utf8').catch(() => 'null'));
   const fpExists = await fs.stat(P.fpMd).then(() => true, () => false);
-  const base = { rel: P.rel, path: P.profile, meta, fingerprint: fpExists, ...(importedFrom && { importedFrom }) };
+  const base = { rel: P.rel, path: P.profile, name: P.name, file: path.basename(P.profile), fpFile: path.basename(P.fpMd), meta, fingerprint: fpExists, ...(importedFrom && { importedFrom }) };
   if (text == null) return { exists: false, ...base };
   const st = await fs.stat(P.profile);
   return {
     exists: true, ...base, text, updatedAt: st.mtimeMs,
-    asisMatches: !meta?.asis || path.resolve(meta.asis) === path.resolve(asis),
+    asisMatches: true, // 폴더 이름으로 찾으므로 경로가 달라도 같은 프로젝트로 본다 (meta.asis 는 분석한 경로 기록)
     validation: await validateProfile(text, path.resolve(asis)),
   };
 }

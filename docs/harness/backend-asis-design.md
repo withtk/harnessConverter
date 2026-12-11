@@ -183,8 +183,8 @@ eventbus: '@Consumer\("([^"]+)"\)'
 ## 8. 저장 구조
 
 ```
-.profiles/<본 루트 이름>-<해시>/          ← 키 = 본 루트 경로 (지금과 같음, kind 는 meta 에)
-  asis-profile.md, profile-history/, rounds/   ← 그대로
+.profiles/<본 루트 폴더 이름>/            ← 키 = 본 루트 폴더 이름 (지금과 같음, kind 는 meta 에)
+  <이름>-profile.md, profile-history/, rounds/   ← 그대로
   screens/…                                ← JSP 프로젝트(그대로)
   units/<단위 id>/note-rN.md                 ← Vert.x 프로젝트. 단위 id 예: OrderHandler@api-orders
   project.json                             ← { kind, roots:[{name,path,commit}], scanDirs }

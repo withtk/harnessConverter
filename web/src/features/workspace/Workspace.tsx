@@ -49,7 +49,7 @@ function Tools() {
       <Button size="xs" variant="default" leftSection={<IconFileSearch size={14} />} disabled={!info?.exists && !info?.fingerprint} onClick={openView}>프로필 보기</Button>
       <HelpTip help="analyze" />
       <Divider orientation="vertical" />
-      <Text size="sm" c="dimmed" title="include 조각을 뺀 JSP 중 분석 노트가 있는 것">JSP 분석됨 {p.analyzed} / {p.total}</Text>
+      <Text size="sm" c="dimmed" title="include 조각을 뺀 파일 중 분석 노트가 있는 것">분석됨 {p.analyzed} / {p.total}</Text>
       <Button size="xs" variant="default" onClick={() => openPanel('rounds')} rightSection={pending.length ? <Badge size="xs" color="violet" circle>{pending.length}</Badge> : undefined}>
         분석 기록{rounds ? ` (${rounds})` : ''}
       </Button>

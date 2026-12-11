@@ -108,7 +108,7 @@ function DescEditor({ k, desc }: { k: string; desc?: ArchiveDesc }) {
   return (
     <Group gap={6} wrap="nowrap" align="flex-start">
       <Text size="xs" c={desc?.desc ? undefined : 'dimmed'} style={{ flex: 1 }}>
-        {desc?.desc || '설명 없음 — JSP 분석 결과(프로필 개정안)를 승인하면 LLM이 채운 설명이 들어옵니다'}
+        {desc?.desc || '설명 없음 — 파일별 분석 결과(프로필 개정안)를 승인하면 LLM이 채운 설명이 들어옵니다'}
         {desc?.desc && <Text span size="10px" c="dimmed"> ({desc.by === 'user' ? '직접 씀' : `LLM · ${desc.round ?? ''}`})</Text>}
       </Text>
       <Anchor component="button" type="button" size="xs" onClick={() => { setDraft(desc?.desc ?? ''); setEditing(true); }}>편집</Anchor>
@@ -358,7 +358,7 @@ export function ArchivePanel({ active }: { active: boolean }) {
   return (
     <Stack gap="sm">
       <Toolbar mb={0}>
-        <TextInput size="xs" w={280} placeholder="검색: 경로·클래스·테이블·JSP" value={query} onChange={e => setQuery(e.currentTarget.value)} />
+        <TextInput size="xs" w={280} placeholder="검색: 경로·클래스·테이블·파일" value={query} onChange={e => setQuery(e.currentTarget.value)} />
         <CheckField label="2곳 이상에서 쓰는 것만" value={sharedOnly} onChange={setSharedOnly} />
         <Toolbar.Spacer />
         {a && <Text size="xs" c="dimmed">{fmt(a.builtAt)} 기준 · 파일 {a.stats.files}개{a.stats.truncated ? ' (일부만)' : ''} · {(a.ms / 1000).toFixed(1)}s</Text>}
@@ -368,8 +368,8 @@ export function ArchivePanel({ active }: { active: boolean }) {
         <Alert color="blue" variant="light" title="아카이브가 아직 없습니다">
           <Text size="sm">
             AS-IS 소스를 훑어 여러 화면이 같이 쓰는 API·SQL·RFC·JS 함수를 모읍니다. LLM 없이 몇 초면 끝납니다.
-            만들어 두면 JSP 분석마다 그 화면이 쓰는 항목만 골라 넣습니다.
-            (JSP 분석을 실행할 때 없으면 자동으로 만듭니다)
+            만들어 두면 파일별 분석마다 그 파일이 쓰는 항목만 골라 넣습니다.
+            (파일별 분석을 실행할 때 없으면 자동으로 만듭니다)
           </Text>
         </Alert>
       ) : filtered && (

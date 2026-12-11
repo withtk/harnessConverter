@@ -24,7 +24,7 @@ function Recommend({ paths }: { paths: string[] }) {
   };
   return (
     <Group gap={6} mb="xs">
-      <Text size="xs" c="dimmed">다음에 분석할 JSP 추천 (누르면 목록에서 선택):</Text>
+      <Text size="xs" c="dimmed">다음에 분석할 파일 추천 (누르면 목록에서 선택):</Text>
       {paths.map(p => (
         <Badge key={p} variant={checked.has(p) ? 'filled' : 'light'} color="violet" tt="none" fw={500} style={{ cursor: 'pointer' }} onClick={() => pick(p)}>
           {checked.has(p) ? '✔ ' : ''}{p}

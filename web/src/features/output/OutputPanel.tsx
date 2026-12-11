@@ -4,6 +4,7 @@ import { harnessApi } from '@/api/endpoints';
 import { CheckField, ListPanel, ListRow, ScrollPane, SplitPane, Toolbar } from '@/components';
 import { toastError } from '@/lib/notify';
 import { useJobStore } from '../job';
+import { useDocStore } from '../doc/docStore';
 import { useOutputTree } from './useOutputTree';
 
 export function OutputPanel({ active }: { active: boolean }) {
@@ -18,6 +19,8 @@ export function OutputPanel({ active }: { active: boolean }) {
   const open = async (rel: string) => {
     if (!job) return;
     setSelected(rel);
+    // md 는 언제나 문서 팝업으로 (렌더링해서 보기 · 원문)
+    if (/\.(md|markdown)$/i.test(rel)) return void useDocStore.getState().open({ type: 'jobfile', jobId: job.id, rel });
     try {
       setContent((await harnessApi.file(job.id, rel)).content);
     } catch (e) {

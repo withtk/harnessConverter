@@ -20,7 +20,7 @@ export function HarnessSettings() {
         <NumberField label="동시 실행 수" help="concurrency" min={1} max={8} {...useConfigField('concurrency')} />
         <NumberField label="파일당 제한 시간(분)" help="timeoutMin" min={0} {...useConfigField('timeoutMin')} />
       </SimpleGrid>
-      <TextField mono label="화면 파일 확장자" help="exts" placeholder=".jsp" {...useConfigField('exts')} />
+      <TextField mono label="대상 파일 확장자" help="exts" placeholder="비우면 자동 (.jsp 없으면 .java)" {...useConfigField('exts')} />
       {/* 콘솔 추가 환경변수도 Claude Code 가 읽는 값에 들어가므로 저장 후 다시 읽는다 */}
       <ExtraEnvSettings onSaved={() => useClaudeLlmStore.getState().load()} />
     </Stack>

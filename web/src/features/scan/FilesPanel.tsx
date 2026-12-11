@@ -48,7 +48,7 @@ function SkippedDirsNotice() {
         {skipped.length > 0 && (
           <>
             <Text size="sm">
-              빌드 결과물로 보고 건너뛴 폴더에 JSP {total}개가 있습니다. 업무 폴더라면 포함해서 다시 스캔하세요.
+              빌드 결과물로 보고 건너뛴 폴더에 대상 파일 {total}개가 있습니다. 업무 폴더라면 포함해서 다시 스캔하세요.
             </Text>
             <Group gap={4}>
               {skipped.map(d => <Badge key={d.rel} variant="default" tt="none" fw={400} ff="monospace">{d.rel}/ · {d.count}개</Badge>)}
@@ -168,7 +168,7 @@ export function FilesPanel() {
           </Group>
         </Group>
         <Text size="xs" c="dimmed">
-          {result ? `보이는 ${visible.length} · 전체 JSP ${result.files.length}개${fragmentCount ? ` (조각 ${fragmentCount})` : ''}` : ''}
+          {result ? `보이는 ${visible.length} · 전체 ${result.files.length}개${result.exts ? ` (${result.exts})` : ''}${fragmentCount ? ` (조각 ${fragmentCount})` : ''}` : ''}
         </Text>
       </Group>
       <ListPanel
@@ -180,7 +180,7 @@ export function FilesPanel() {
               <Text size="sm" c="dimmed">아직 연 프로젝트가 없습니다</Text>
               <Button size="xs" onClick={openProject}>프로젝트 열기</Button>
             </Stack>
-          ) : !visible.length && (result.files.length ? '이 필터에 맞는 JSP가 없습니다' : 'JSP가 없습니다')
+          ) : !visible.length && (result.files.length ? '이 필터에 맞는 파일이 없습니다' : '대상 파일이 없습니다')
         }
       >
         {view === 'tree' ? (
@@ -208,7 +208,7 @@ export function FilesPanel() {
           rightSection={<Badge size="md" variant="white" color={color} circle={n < 10}>{n}</Badge>}
           loading={starting}
           disabled={!n || running || tooMany}
-          title={running ? '실행 중인 작업이 끝나면 누를 수 있습니다' : tooMany ? `분석은 한 번에 ${LEARN_MAX}개까지` : !n ? '왼쪽 체크박스로 JSP를 고르세요' : undefined}
+          title={running ? '실행 중인 작업이 끝나면 누를 수 있습니다' : tooMany ? `분석은 한 번에 ${LEARN_MAX}개까지` : !n ? '왼쪽 체크박스로 파일을 고르세요' : undefined}
           onClick={run}
         >
           분석 실행
@@ -220,7 +220,7 @@ export function FilesPanel() {
 
 /** files 를 JSP 분석: 주의 사항을 모아 실행 팝업으로 넘긴다 (목록의 실행 버튼과 오른쪽 상세의 "이 JSP 분석"이 같이 쓴다) */
 export function startAnalysis(files: string[]) {
-  if (!files.length) return void toast('분석할 JSP를 고르세요');
+  if (!files.length) return void toast('분석할 파일을 고르세요');
   const status = useLearnStore.getState().status;
   const result = useScanStore.getState().result;
   const fragments = new Set(result?.files.filter(isFragment).map(f => f.rel));

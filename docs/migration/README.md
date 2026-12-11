@@ -26,7 +26,7 @@
 
 | 치환자 | 쓰는 프롬프트 | 값 | 예 |
 |---|---|---|---|
-| `{{notePath}}` | learn-file | 이번 JSP의 분석 노트를 쓸 경로 (JSP 하나 = 폴더 하나, 라운드마다 파일 하나) | `.profiles/<AS-IS별>/screens/web/view/sal/salList.jsp/note-r2.md` |
+| `{{notePath}}` | learn-file | 이번 JSP의 분석 노트를 쓸 경로 (JSP 하나 = 폴더 하나, 라운드마다 파일 하나) | `.profiles/<AS-IS 폴더 이름>/screens/web/view/sal/salList.jsp/note-r2.md` |
 | `{{notes}}` `{{proposedPath}}` `{{summaryPath}}` | learn-merge | 이번 라운드 노트 경로 목록, 프로필 개정안 경로, 분석 요약 경로 | `rounds/r2/profile.proposed.md` |
 | `{{profilePath}}` | analyze, learn-merge | 프로필(분석) / 라운드 시작 때 프로필 사본(종합) | — |
 | `{{tobe}}` | learn-file | 참고용 TO-BE 루트(읽기만, 비면 건너뜀) | `/work/new-shop` |
@@ -43,7 +43,7 @@
 
 전체를 한 번에 돌리지 않는다. **몇 개만 분석 → 사람이 확인·승인 → 프로필이 좋아짐**을 몇 라운드 반복한다.
 
-1. **전체 구조 분석 (라운드 0, 분석 도구 줄)** — `prompts/analyze.md` 로 프로필 초안 → 콘솔 `.profiles/<AS-IS 이름>-<해시>/asis-profile.md` (AS-IS별 저장).
+1. **전체 구조 분석 (라운드 0, 분석 도구 줄)** — `prompts/analyze.md` 로 프로필 초안 → 콘솔 `.profiles/<AS-IS 폴더 이름>/<이름>-profile.md` (AS-IS별 저장).
 2. **JSP 분석 라운드 (여러 번)** — JSP 3~5개 선택 → 파일별 분석 노트 + 프로필 개정안 + 분석 요약.
    - 라운드 1: 단순 조회 1, 저장 포함 1, RFC 포함 1
    - 라운드 2~: 분석 요약의 "다음 라운드 추천"(아직 안 본 유형: 팝업, 파일 업로드, 엑셀, 복합 저장, 권한별 화면 …)

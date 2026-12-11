@@ -11,25 +11,25 @@ import { useRunConfirmStore, type RunPlan } from './runConfirmStore';
 import classes from './runConfirm.module.css';
 
 /** migrate 는 예전 코드 작성 작업 기록 (실행 로그에서만 보임) */
-export const KIND_LABEL: Record<JobKind, string> = { analyze: '전체 구조 분석', learn: 'JSP 분석', migrate: '코드 작성(예전)' };
+export const KIND_LABEL: Record<JobKind, string> = { analyze: '전체 구조 분석', learn: '파일별 분석', migrate: '코드 작성(예전)' };
 export const KIND_COLOR: Record<JobKind, string> = { analyze: 'violet', learn: 'violet', migrate: 'gray' };
 
 /** 제목 앞 배지 */
-const planStep = (p: RunPlan) => (p.kind === 'learn' ? 'JSP' : '전체 구조');
+const planStep = (p: RunPlan) => (p.kind === 'learn' ? '파일별' : '전체 구조');
 
 const planTitle = (p: RunPlan) =>
-  p.kind === 'learn' ? (p.files.length ? 'JSP 분석' : `${p.round?.toUpperCase() ?? ''} 종합만 다시`) : '전체 구조 분석';
+  p.kind === 'learn' ? (p.files.length ? '파일별 분석' : `${p.round?.toUpperCase() ?? ''} 종합만 다시`) : '전체 구조 분석';
 
 /** 진행될 단계 — 사람이 읽는 순서 그대로 */
 function steps(p: RunPlan, concurrency: number): string[] {
   const par = concurrency > 1 ? `동시에 ${concurrency}개씩` : '하나씩 차례로';
   if (p.kind === 'analyze') return [
     '콘솔이 AS-IS 코드의 지문(import·상속·XML·URL 등)을 뽑습니다',
-    '하네스가 지문과 샘플 JSP를 따라가 보고 프레임워크 프로필을 씁니다',
+    '하네스가 지문과 샘플 진입점을 따라가 보고 프레임워크 프로필을 씁니다',
     '콘솔이 섹션 형식·인용한 파일이 실제로 있는지 검증합니다',
   ];
   return p.files.length ? [
-    `JSP ${p.files.length}개를 ${par} 끝까지 따라가 JSP마다 분석 노트를 씁니다 (호출 사슬·데이터·TO-BE API 설계안)`,
+    `파일 ${p.files.length}개를 ${par} 끝까지 따라가 파일마다 분석 노트를 씁니다 (호출 사슬·데이터·TO-BE API 설계안)`,
     '통과한 노트를 종합해 전체 구조 프로필 개정안·분석 요약을 씁니다',
     '끝나면 승인 대기 — "분석 기록"에서 승인해야 프로필이 바뀝니다',
   ] : ['이 라운드에서 통과한 노트로 종합만 다시 실행합니다', '끝나면 승인 대기'];
@@ -87,8 +87,8 @@ function PlanBody({ plan }: { plan: RunPlan }) {
         ) : (
           <div className={classes.tobe}>
             <Text size="xs" fw={700} c="dimmed">분석 결과 폴더 (이 콘솔 안, AS-IS별)</Text>
-            <Text className={classes.tobePath}>{learnDir || '.profiles/<AS-IS별>'}</Text>
-            <Text size="xs" c="dimmed">JSP마다 screens/&lt;JSP 경로&gt;/note-rN.md, 실행 기록은 rounds/. AS-IS·TO-BE에는 쓰지 않습니다</Text>
+            <Text className={classes.tobePath}>{learnDir || '.profiles/<AS-IS 폴더 이름>'}</Text>
+            <Text size="xs" c="dimmed">파일마다 screens/&lt;파일 경로&gt;/note-rN.md, 실행 기록은 rounds/. AS-IS·TO-BE에는 쓰지 않습니다</Text>
           </div>
         )}
       </section>

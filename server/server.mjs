@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
-import { citedPaths, estimateTokens, fingerprint, profilePaths, readProfile, registerAsis, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { PROFILES_ROOT, citedPaths, estimateTokens, fingerprint, historyPathFor, listProfiles, migrateProfileDirs, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
 import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, saveArchive, updateDesc } from './archive.mjs';
 
 // 이 파일은 server/ 아래에 있다. .runs/·.settings.json·web/dist·scripts/ 는 프로젝트 루트 기준
@@ -463,7 +463,7 @@ async function resolveRuleSources(sources) {
 // 분석 결과는 AS-IS에 대한 것이라 콘솔 안에 AS-IS별로 둔다(프로필과 같은 폴더). 같은 AS-IS를 다시 고르면 지난 분석이 그대로 보인다.
 // AS-IS·TO-BE는 읽기만 한다. 이 콘솔은 분석까지만 하고, 분석 노트의 API 설계(6번)를 구현하는 것은 LLM에 맡긴다
 // 라운드 하나 = 작업 하나 = 파일별 학습 태스크 n개 + 종합 태스크 1개. 결과는 모두 md, 메타는 rounds/rN/round.json
-// 프로필(승인된 것)은 지금처럼 콘솔 .profiles/<AS-IS별>/asis-profile.md, 이전 프로필은 그 옆 profile-history/rN.md
+// 프로필(승인된 것)은 콘솔 .profiles/<AS-IS 폴더 이름>/<이름>-profile.md, 이전 프로필은 그 옆 profile-history/ 에 시각을 붙여 쌓는다
 const LEARN_MAX_FILES = 10;
 const LEARN_TOOLS = 'Read,Glob,Grep,Write';
 /** 분석 결과 폴더: 콘솔 .profiles/<AS-IS별>/ (screens/<JSP>/note-rN.md, rounds/rN/, 프로필과 같은 곳) */
@@ -737,7 +737,7 @@ async function roundDetail(asis, id) {
   };
 }
 
-/** 승인: 현재 프로필 → profile-history/r<이전>.md, 개정안 → asis-profile.md */
+/** 승인: 현재 프로필 → profile-history/<이름>-profile-<시각>-r<이전>.md, 개정안 → <이름>-profile.md */
 async function approveRound(asis, id, text) {
   const r = await readRound(asis, id);
   if (r.status !== 'pending') throw new Error(`승인 대기 라운드만 승인할 수 있습니다 (지금: ${r.status})`);
@@ -754,11 +754,7 @@ async function approveRound(asis, id, text) {
   const meta = JSON.parse(await fs.readFile(P.meta, 'utf8').catch(() => 'null')) || {};
   let historyPath = null;
   if (await exists(P.profile)) {
-    const hist = path.join(P.dir, 'profile-history');
-    await fs.mkdir(hist, { recursive: true });
-    const prevNo = Number.isInteger(meta.round) ? meta.round : 0;
-    historyPath = path.join(hist, `r${prevNo}.md`);
-    if (await exists(historyPath)) historyPath = path.join(hist, `r${prevNo}-${Date.now()}.md`);
+    historyPath = await historyPathFor(P, `r${Number.isInteger(meta.round) ? meta.round : 0}`);
     await fs.rename(P.profile, historyPath);
   }
   await fs.writeFile(P.profile, proposed);
@@ -872,7 +868,7 @@ async function runTask(job, t) {
   if (learn && t.role === 'merge') prompt = c.mergePrompt;
   const uses = k => c.command.includes(`{{${k}}}`) || prompt.includes(`{{${k}}}`);
   const unknown = new Set();
-  let snap = null, learnOut = null, arch = null;
+  let snap = null, learnOut = null, arch = null, prevSaved = null;
   try {
     if (analyze) {
       // 1) 코드로 지문 추출 → 2) LLM이 프로필 작성 → 3) 코드로 검증
@@ -881,10 +877,14 @@ async function runTask(job, t) {
       const fp = await fingerprint(c.asis, msg => logLine(job, t, 'sys', `지문: ${msg}`), { focus: c.scanDirs });
       await fs.writeFile(P.fpJson, JSON.stringify(fp.json, null, 2));
       await fs.writeFile(P.fpMd, fp.md);
-      logLine(job, t, 'sys', `지문 저장: ${path.dirname(P.rel)}/fingerprint.md (${fp.md.length}자)`);
-      // 이전 프로필은 .prev로 옮겨 두고, 이번 실행이 새로 쓴 파일만 검증한다
-      if (await fs.rename(P.profile, P.prev).then(() => true, () => false)) logLine(job, t, 'sys', '이전 프로필 → asis-profile.prev.md');
-      Object.assign(vars, { file: '.', fileAbs: c.asis, name: 'asis-profile', fingerprint: fp.md, profilePath: P.profile });
+      logLine(job, t, 'sys', `지문 저장: ${path.dirname(P.rel)}/${path.basename(P.fpMd)} (${fp.md.length}자)`);
+      // 이전 프로필은 profile-history/ 에 쌓아 두고, 이번 실행이 새로 쓴 파일만 검증한다
+      if (await fs.stat(P.profile).catch(() => null)) {
+        prevSaved = await historyPathFor(P, 'before-analyze');
+        await fs.rename(P.profile, prevSaved);
+        logLine(job, t, 'sys', `이전 프로필 → profile-history/${path.basename(prevSaved)}`);
+      }
+      Object.assign(vars, { file: '.', fileAbs: c.asis, name: `${P.name}-profile`, fingerprint: fp.md, profilePath: P.profile });
     } else {
       logLine(job, t, 'sys', !c.useProfile ? '프로필: 사용 안 함'
         : !c.profile ? '프로필: 없음 — "전체 구조 분석"을 먼저 실행하면 프레임워크에 맞춰 따라갑니다'
@@ -942,7 +942,7 @@ async function runTask(job, t) {
     else if (!t.stopped && t.exitCode === 0 && learn) t.verifyCode = await checkLearnTask(job, t, learnOut, snap);
   } catch (e) { logLine(job, t, 'err', e.message); t.exitCode = t.exitCode ?? -1; }
   // 분석이 새 프로필을 못 만들었으면 이전 것을 되살린다
-  if (analyze && !(await fs.stat(P.profile).catch(() => null)) && await fs.rename(P.prev, P.profile).then(() => true, () => false)) logLine(job, t, 'sys', '새 프로필이 없어 이전 프로필을 되살렸습니다');
+  if (analyze && prevSaved && !(await fs.stat(P.profile).catch(() => null)) && await fs.rename(prevSaved, P.profile).then(() => true, () => false)) logLine(job, t, 'sys', '새 프로필이 없어 이전 프로필을 되살렸습니다');
 
   t.status = t.stopped ? 'stopped' : t.exitCode !== 0 ? 'failed' : t.verifyCode !== null && t.verifyCode !== 0 ? 'verify-failed' : 'done';
   t.endedAt = Date.now();
@@ -1217,16 +1217,17 @@ async function createJob(body) {
 // root: tobe(TO-BE 파일, 읽기 전용) | analysis(콘솔 .profiles/<AS-IS별>/ — 분석 노트·라운드) | profile(콘솔 .profiles/<AS-IS별>/) | asis(AS-IS 파일, 읽기 전용) | file(규칙 파일 절대 경로, 읽기 전용)
 const DOC_MAX = 1e6;
 async function docTarget(q) {
-  const root = ['tobe', 'analysis', 'profile', 'asis'].includes(q.root) ? q.root : 'tobe';
+  const root = ['tobe', 'analysis', 'profile', 'profiles', 'asis'].includes(q.root) ? q.root : 'tobe';
   const rel = String(q.path || '');
   const tobe = q.tobe ? path.resolve(String(q.tobe)) : '', asis = q.asis ? path.resolve(String(q.asis)) : '';
   let editable = false;
-  const base = root === 'tobe' ? tobe : root === 'asis' ? asis : !asis ? '' : root === 'analysis' ? analysisPaths(asis).root : profilePaths(asis).dir;
+  // profiles: .profiles/ 전체 (다른 프로젝트 프로필·이력 보기 — 읽기 전용)
+  const base = root === 'profiles' ? PROFILES_ROOT : root === 'tobe' ? tobe : root === 'asis' ? asis : !asis ? '' : root === 'analysis' ? analysisPaths(asis).root : profilePaths(asis).dir;
   if (!base) throw new Error(root === 'tobe' ? 'TO-BE 경로를 입력하세요' : 'AS-IS 경로를 입력하세요');
   const abs = inside(base, rel);
   const r = posix(path.relative(base, abs));
   const md = /\.md$/i.test(abs);
-  if (root === 'profile') editable = md && r === 'asis-profile.md';
+  if (root === 'profile') editable = md && r === path.basename(profilePaths(asis).profile);
   if (root === 'analysis' && md) {
     // 편집 가능: 분석 노트. 읽기 전용: 라운드 폴더 문서(분석 요약·기준 프로필 사본). 개정안은 승인 대기일 때만
     const m = r.match(/^rounds\/(r\d+)\/(.+)$/);
@@ -1369,12 +1370,20 @@ async function route(req, res, url) {
     const b = await readBody(req);
     const root = path.resolve(String(b.asis || ''));
     if (!b.asis || !(await fs.stat(root).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
-    const exts = String(b.exts || '.jsp').split(',').map(s => s.trim().toLowerCase()).filter(Boolean).map(s => s.startsWith('.') ? s : '.' + s);
+    const parseExts = v => String(v).split(',').map(s => s.trim().toLowerCase()).filter(Boolean).map(s => s.startsWith('.') ? s : '.' + s);
     const include = new Set((Array.isArray(b.includeDirs) ? b.includeDirs : []).map(d => path.resolve(root, String(d))));
     const scanDirs = await resolveScanDirs(root, b.scanDirs, { strict: true });
-    const { skipped, ...w } = await walk(root, { exts, include, dirs: scanDirs.map(d => path.join(root, d)) });
-    await markFragments(root, w.files);
-    return { root, ...w, scanDirs, skippedDirs: await countSkipped(root, skipped, exts), includedDirs: [...include].map(d => posix(path.relative(root, d))) };
+    // 확장자를 비우면 자동: 화면 파일(.jsp)이 있으면 그것, 없으면(백엔드 프로젝트) .java
+    const auto = !String(b.exts || '').trim();
+    let exts = auto ? ['.jsp'] : parseExts(b.exts), out;
+    for (const tryExts of auto ? [['.jsp'], ['.java']] : [exts]) {
+      exts = tryExts;
+      out = await walk(root, { exts, include, dirs: scanDirs.map(d => path.join(root, d)) });
+      if (out.files.length) break;
+    }
+    const { skipped, ...w } = out;
+    if (exts.includes('.jsp')) await markFragments(root, w.files);
+    return { root, ...w, exts: exts.join(','), autoExts: auto, scanDirs, skippedDirs: await countSkipped(root, skipped, exts), includedDirs: [...include].map(d => posix(path.relative(root, d))) };
   }
   if (req.method === 'GET' && url.pathname === '/api/settings') return settings;
   if (req.method === 'PUT' && url.pathname === '/api/settings') {
@@ -1405,6 +1414,12 @@ async function route(req, res, url) {
     const asis = url.searchParams.get('asis'); const tobe = url.searchParams.get('tobe');
     if (!asis) throw new Error('AS-IS 경로를 입력하세요');
     return readProfile(path.resolve(asis), tobe ? path.resolve(tobe) : '');
+  }
+  if (req.method === 'GET' && url.pathname === '/api/profiles') return listProfiles();
+  if (req.method === 'POST' && url.pathname === '/api/profile/restore') {
+    const b = await readBody(req);
+    if (!b.asis) throw new Error('AS-IS 경로를 입력하세요');
+    return restoreProfile(path.resolve(String(b.asis)), String(b.file || ''));
   }
   if (req.method === 'GET' && url.pathname === '/api/profile/fingerprint') {
     const asis = url.searchParams.get('asis'); if (!asis) throw new Error('AS-IS 경로를 입력하세요');
@@ -1533,6 +1548,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+await migrateProfileDirs(msg => console.log(msg)).catch(e => console.error('프로필 폴더 정리 실패:', e.message));
 server.listen(PORT, HOST, () => console.log(`코드 분석기: http://${HOST}:${PORT}/`));
 const shutdown = () => { for (const j of jobs.values()) for (const t of j.tasks) killTree(t.proc, { sync: true }); process.exit(0); };
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);

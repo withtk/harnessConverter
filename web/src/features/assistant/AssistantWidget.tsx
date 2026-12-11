@@ -130,7 +130,7 @@ function AssistantPanel() {
             value={draft}
             onChange={e => setDraft(e.currentTarget.value)}
             onKeyDown={onKeyDown}
-            placeholder={topic ? `"${topic.label}"에 대해 물어보세요` : '예: 조각 JSP는 왜 처음부터 선택되지 않나요?'}
+            placeholder={topic ? `"${topic.label}"에 대해 물어보세요` : '예: 분석 기록은 어디에 저장되나요?'}
             autosize
             minRows={1}
             maxRows={5}

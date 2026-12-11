@@ -1,5 +1,7 @@
-import { Stack, Text } from '@mantine/core';
+import { Button, Group, Stack, Text } from '@mantine/core';
 import { DocView } from '../doc/DocView';
+import { useDocStore } from '../doc/docStore';
+import { ProfileHistory } from './ProfileList';
 import { useConfigStore } from '../config/configStore';
 import { useProfileStore } from './profileStore';
 import type { ProfileValidation } from '@/api/types';
@@ -25,7 +27,7 @@ function Validation() {
   if (!info.validation) return <Text size="sm" c="dimmed">AS-IS 경로를 몰라 검증하지 못했습니다.</Text>;
   return (
     <Stack gap={4}>
-      {info.asisMatches === false && <Text size="sm" c="orange">⚠ 지금 AS-IS({useConfigStore.getState().cfg.asis})와 다른 경로로 분석한 프로필입니다: {info.meta?.asis}</Text>}
+      {info.meta?.asis && info.meta.asis !== useConfigStore.getState().cfg.asis && <Text size="sm" c="dimmed">같은 이름의 다른 경로에서 분석한 프로필입니다: {info.meta.asis}</Text>}
       <ValidationView v={info.validation} rule={`${PROFILE_RULE}. 편집·저장하거나 다시 읽으면 다시 검사합니다.`} />
     </Stack>
   );
@@ -35,19 +37,25 @@ function Validation() {
 export function ProfilePage() {
   const info = useProfileStore(s => s.info);
   const load = useProfileStore(s => s.load);
+  const push = useDocStore(s => s.push);
+  if (!info) return <Text size="sm" c="dimmed">불러오는 중…</Text>;
   return (
     <Stack gap="xs">
-      <Text size="xs" c="dimmed">
-        AS-IS별로 콘솔에 저장되어 TO-BE를 바꿔도 그대로 씁니다. 직접 고쳐도 됩니다(다음 실행부터 반영). JSP 분석 결과(분석 기록)를 승인하면 개정안으로 바뀌고 이전 것은 profile-history/ 에 남습니다.
-      </Text>
+      <Group gap="xs" justify="space-between" wrap="nowrap">
+        <Text size="xs" c="dimmed">
+          콘솔 .profiles/{info.name}/ 에 AS-IS 폴더 이름으로 저장되어, 같은 이름의 프로젝트를 열면 그대로 불러옵니다. 직접 고쳐도 됩니다(다음 실행부터 반영). 다시 분석하거나 개정안을 승인하면 이전 것은 profile-history/ 에 쌓입니다.
+        </Text>
+        <Button size="xs" variant="default" style={{ flex: 'none' }} onClick={() => push({ type: 'profiles' })}>모든 프로젝트 프로필</Button>
+      </Group>
       <DocView
-        docRef={{ root: 'profile', path: 'asis-profile.md' }}
+        docRef={{ root: 'profile', path: info.file }}
         emptyText='(프로필 없음 — 위 분석 도구 줄에서 "전체 구조 분석"을 실행하세요)'
         onSaved={() => void load()}
         reloadKey={info?.updatedAt}
         extraTabs={[
           { value: 'check', label: '검증', node: <Validation /> },
-          { value: 'fingerprint', label: '지문 (자동 추출)', node: <DocView bare docRef={{ root: 'profile', path: 'fingerprint.md' }} height="50vh" emptyText="(지문 없음 — 분석을 실행하면 만들어집니다)" /> },
+          { value: 'fingerprint', label: '지문 (자동 추출)', node: <DocView bare docRef={{ root: 'profile', path: info.fpFile }} height="50vh" emptyText="(지문 없음 — 분석을 실행하면 만들어집니다)" /> },
+          { value: 'history', label: '이력', node: <ProfileHistory /> },
         ]}
       />
     </Stack>

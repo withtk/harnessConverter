@@ -33,8 +33,8 @@ export function FileDetail() {
     return (
       <Paper withBorder radius="md" p="lg" className={classes.detailEmpty}>
         <Text size="sm" c="dimmed" ta="center">
-          왼쪽에서 JSP를 누르면 그 화면의 분석 노트와 상태가 여기 보입니다.
-          <br />분석할 JSP는 체크박스로 고릅니다.
+          왼쪽에서 파일을 누르면 그 파일의 분석 노트와 상태가 여기 보입니다.
+          <br />분석할 파일은 체크박스로 고릅니다.
         </Text>
       </Paper>
     );
@@ -55,12 +55,12 @@ export function FileDetail() {
         </div>
 
         {fragment && (
-          <Item title="이 조각을 include 하는 JSP">
+          <Item title="이 조각을 include 하는 파일">
             {file.includedBy!.slice(0, 6).map(p => (
               <Anchor key={p} component="button" size="sm" ff="monospace" display="block" onClick={() => setFocus(p)}>{p}</Anchor>
             ))}
             {file.includedCount! > 6 && <Text size="xs" c="dimmed">외 {file.includedCount! - 6}개</Text>}
-            <Text size="xs" c="dimmed" mt={4}>조각은 이 JSP들을 분석할 때 함께 읽습니다.</Text>
+            <Text size="xs" c="dimmed" mt={4}>조각은 이 파일들을 분석할 때 함께 읽습니다.</Text>
           </Item>
         )}
 
@@ -70,13 +70,13 @@ export function FileDetail() {
             <>
               {round && <Button size="xs" variant="default" onClick={() => openDoc(noteDoc(rel, round))}>노트 보기</Button>}
               <Button size="xs" color="violet" variant="light" leftSection={<IconPlayerPlay size={12} fill="currentColor" />} disabled={running} onClick={() => startAnalysis([rel])}>
-                {round ? '다시 분석' : '이 JSP 분석'}
+                {round ? '다시 분석' : '이 파일 분석'}
               </Button>
             </>
           }
         >
           {round
-            ? `${round.toUpperCase()}에서 분석 — include·서버 호출·SQL/RFC까지의 사슬, 데이터, TO-BE API 설계안(6번). 구현은 이 노트를 받은 LLM이 합니다`
+            ? `${round.toUpperCase()}에서 분석 — 진입점·호출·SQL/외부 연동까지의 사슬, 데이터, TO-BE API 설계안(6번). 구현은 이 노트를 받은 LLM이 합니다`
             : '아직 분석하지 않았습니다'}
         </Item>
 

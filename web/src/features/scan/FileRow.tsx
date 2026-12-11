@@ -37,7 +37,7 @@ export const FileRow = memo(function FileRow({ file, checked, onToggle, focused,
       meta={
         <Group gap={4} wrap="nowrap" component="span">
           {!!file.includedCount && (
-            <Badge size="xs" variant="light" color="gray" tt="none" title={`include 조각 — 이 파일을 불러 쓰는 JSP ${file.includedCount}개`}>
+            <Badge size="xs" variant="light" color="gray" tt="none" title={`include 조각 — 이 파일을 불러 쓰는 파일 ${file.includedCount}개`}>
               조각
             </Badge>
           )}

@@ -78,7 +78,7 @@ export const useLearnStore = create<LearnState>()((set, get) => ({
       const j = await harnessApi.learn(toLearnInput(cfg, files));
       useJobStore.getState().attach(j.id);
       useUiStore.getState().openRun();
-      toast(`분석 ${j.config.round?.toUpperCase() ?? ''} 시작 — JSP ${files.length}개 + 종합`);
+      toast(`분석 ${j.config.round?.toUpperCase() ?? ''} 시작 — 파일 ${files.length}개 + 종합`);
     } catch (e) {
       toastError(e);
     }

@@ -115,6 +115,10 @@ export interface ScanResult extends WalkResult {
   skippedDirs?: { rel: string; count: number }[];
   /** 이번 스캔의 대상 폴더 (비었으면 AS-IS 전체) */
   scanDirs?: string[];
+  /** 실제로 쓴 확장자 (자동이면 .jsp 또는 .java) */
+  exts?: string;
+  /** 확장자를 비워 자동으로 정했는지 */
+  autoExts?: boolean;
   /** 건너뛰는 이름이지만 이번에 포함해 스캔한 폴더 */
   includedDirs?: string[];
 }
@@ -227,11 +231,17 @@ export interface ProfileValidation {
   tokens?: number;
 }
 
-/** 콘솔 .profiles/<AS-IS별>/asis-profile.md 상태 (AS-IS 경로로 찾음) */
+/** 콘솔 .profiles/<AS-IS 폴더 이름>/<이름>-profile.md 상태 (AS-IS 폴더 이름으로 찾음) */
 export interface ProfileInfo {
   exists: boolean;
   rel: string;
   path: string;
+  /** AS-IS 폴더 이름 = .profiles/ 아래 폴더 이름 */
+  name: string;
+  /** 프로필 파일 이름 (<이름>-profile.md) */
+  file: string;
+  /** 지문 파일 이름 (<이름>-fingerprint.md) */
+  fpFile: string;
   fingerprint: boolean;
   meta: { asis: string; createdAt: number; jobId: string; llm: string; validation: ProfileValidation } | null;
   text?: string;
@@ -244,7 +254,8 @@ export interface ProfileInfo {
 
 /* ---------- 문서 팝업 ---------- */
 /** tobe: TO-BE 아래(.harness/) · analysis: 콘솔 .profiles/<AS-IS별>/(분석 노트·라운드) · profile: 콘솔 .profiles/<AS-IS별>/ · asis: AS-IS 파일 · file: 규칙 파일 절대 경로 */
-export type DocRoot = 'tobe' | 'analysis' | 'profile' | 'asis';
+/** profiles: 콘솔 .profiles/ 전체 (다른 프로젝트 프로필·이력 — 읽기 전용) */
+export type DocRoot = 'tobe' | 'analysis' | 'profile' | 'profiles' | 'asis';
 export interface DocRef {
   root: DocRoot;
   path: string;
@@ -441,4 +452,17 @@ export interface ArchiveView {
   exists: boolean;
   archive: Archive | null;
   desc: Record<string, ArchiveDesc>;
+}
+
+/** 프로필 목록 (.profiles/ 아래 프로젝트마다) — 경로는 root 'profiles' 기준 */
+export interface ProfileFile { path: string; file: string; mtime: number; size: number }
+export interface ProfileListItem {
+  name: string;
+  /** 이 이름으로 열었던 AS-IS 경로들 (최근 것부터) */
+  paths: string[];
+  profile: (ProfileFile & { ok: boolean | null }) | null;
+  /** profile-history/ 에 쌓인 이전 프로필 (최근 것부터) */
+  history: ProfileFile[];
+  /** 파일별 분석 노트가 있는지 */
+  notes: boolean;
 }

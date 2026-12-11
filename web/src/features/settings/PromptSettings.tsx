@@ -14,8 +14,8 @@ export function PromptSettings() {
           치환자: {ANALYZE_PLACEHOLDERS.map(p => <Code key={p}>{`{{${p}}}`}</Code>)}. 실행 명령은 하네스 실행 탭의 명령을 그대로 씁니다.
         </Group>
       </Text>
-      <TextAreaField label="JSP 분석 프롬프트 — 파일별 (분석 노트 작성 지시)" help="learnFilePrompt" rows={14} {...useConfigField('learnFilePrompt')} />
-      <TextAreaField label="JSP 분석 프롬프트 — 종합 (프로필 개정안 + 분석 요약 지시)" help="learnMergePrompt" rows={14} {...useConfigField('learnMergePrompt')} />
+      <TextAreaField label="파일별 분석 프롬프트 (분석 노트 작성 지시)" help="learnFilePrompt" rows={14} {...useConfigField('learnFilePrompt')} />
+      <TextAreaField label="종합 프롬프트 (프로필 개정안 + 분석 요약 지시)" help="learnMergePrompt" rows={14} {...useConfigField('learnMergePrompt')} />
       <Text size="xs" c="dimmed" component="div">
         <Group gap={4}>
           치환자: {LEARN_PLACEHOLDERS.map(p => <Code key={p}>{`{{${p}}}`}</Code>)}. 파일별은 <Code>{'{{notePath}}'}</Code>, 종합은 <Code>{'{{notes}}'}</Code> 등을 씁니다. 모르는 치환자는 빈 문자열이 되고 실행 로그에 경고가 남습니다.

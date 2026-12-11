@@ -4,7 +4,7 @@ import type {
   DocContent, DocRef, LearnInput, LearnRound, LearnStatus, MergeInput, RoundDetail,
   HelpAnswer, HelpAskInput,
   ClaudeLlmInfo, ClaudeTestResult, EstimateResult, JobKind, ConsoleSettings, AnalyzeInput, DirListing, FileContent,
-  JobMeta, JobSummary, LogEntry, ProfileInfo, ScanResult, WalkResult,
+  JobMeta, JobSummary, LogEntry, ProfileInfo, ProfileListItem, ScanResult, WalkResult,
 } from './types';
 
 const job = (id: string) => `/api/jobs/${encodeURIComponent(id)}`;
@@ -32,6 +32,10 @@ export const harnessApi = {
   /** AS-IS 분석: 지문 추출 → 하네스가 프로필 작성 → 서버가 검증 */
   analyze: (input: AnalyzeInput) => request<JobMeta>('/api/analyze', input),
   profile: (asis: string, tobe: string) => request<ProfileInfo>(`/api/profile?asis=${q(asis)}&tobe=${q(tobe)}`),
+  /** .profiles/ 아래 프로젝트(AS-IS 폴더 이름)별 프로필·이력 */
+  profiles: () => request<ProfileListItem[]>('/api/profiles'),
+  /** 쌓인 이력 하나를 지금 프로필로 불러온다 (지금 것은 이력에 쌓임) */
+  restoreProfile: (asis: string, file: string) => request<ProfileInfo>('/api/profile/restore', { asis, file }),
   fingerprint: (asis: string) => request<{ content: string }>(`/api/profile/fingerprint?asis=${q(asis)}`).then(r => r.content),
   stopJob: (id: string) => request<{ ok: true }>(`${job(id)}/stop`, {}),
   retryJob: (id: string, taskIds?: string[]) =>
