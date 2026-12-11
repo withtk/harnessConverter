@@ -18,6 +18,10 @@ npm run build
 npm start          # http://127.0.0.1:4327/
 ```
 
+- **이 폴더에서 `npm install`을 따로 해야 합니다.** harnessConverter 루트의 `npm install`로는 이 폴더의 패키지(Claude Agent SDK)가 설치되지 않습니다. 빠뜨리면 `npm start`가 "Claude Agent SDK 를 찾을 수 없습니다"와 설치 명령을 출력하고 멈춥니다.
+- `node_modules`는 컴퓨터마다 새로 설치합니다. SDK가 그 컴퓨터용 Claude Code 실행 파일(`@anthropic-ai/claude-agent-sdk-<OS>-<CPU>`)을 함께 설치하므로, 다른 컴퓨터의 `node_modules`를 복사하면 동작하지 않습니다.
+- Claude Code CLI를 따로 설치하지 않아도 됩니다. 설정의 "claude 실행 파일 경로"가 비어 있으면 SDK에 들어 있는 Claude Code를 씁니다. 로그인과 설정(`~/.claude`)은 터미널의 `claude`와 같습니다. 아직 로그인한 적이 없는 컴퓨터라면 터미널에서 `claude`를 한 번 실행해 로그인하거나, 설정에서 API 키 방식을 고르세요.
+
 처음 켤 때 작업할 프로젝트를 정하려면 `PROJECT_DIR=/경로 npm start`로 켜거나, 켠 뒤 설정 탭에서 바꿉니다.
 
 화면을 고치는 중이라면 `npm start`를 켜 둔 채 `npm run dev`(5173)를 엽니다. `/api` 요청은 4327로 넘어갑니다.
@@ -31,7 +35,7 @@ npm start          # http://127.0.0.1:4327/
 | 대화 | 명령 보내기(Enter), 이어서 대화(같은 세션 resume), 중단, 도구 호출·결과 카드, 승인 카드(허용 / 이 세션에서 항상 허용 / 거부), Claude의 선택 질문(AskUserQuestion) 답변 |
 | MCP · 스킬 | 연결된 MCP 서버(상태·범위·전송 방식·도구 목록), 스킬(출처별), 서브에이전트, 내장 명령, 계정·버전·모델. 프롬프트를 보내지 않고 조회하므로 토큰이 들지 않습니다 |
 | 문서(MD) | 프로젝트의 문서 폴더(기본 `claude-docs/`)에 쌓인 md 목록과 미리보기(보기/원문) |
-| 설정 | Claude 연결(로그인 계정 또는 API 키, claude 경로, 모델, 추가 환경변수, 연결 테스트), 프로젝트·문서 폴더, 권한 모드·자동승인·차단 규칙 |
+| 설정 | Claude 연결(로그인 계정 또는 API 키, claude 경로(비우면 SDK 내장), 모델, 추가 환경변수, 연결 테스트), 프로젝트·문서 폴더, 권한 모드·자동승인·차단 규칙 |
 
 ## 헤더 상태 표시
 

@@ -3,9 +3,10 @@ import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
-export const APP_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+export const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'); // Windows 경로도 맞게
 export const DATA_DIR = path.join(APP_DIR, '.data');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
@@ -15,16 +16,31 @@ fss.mkdirSync(RUNS_DIR, { recursive: true });
 /* ---------- 설정 ---------- */
 export const DEFAULT_DENY = ['Bash(rm -rf:*)', 'Bash(sudo:*)', 'Bash(git push --force:*)'];
 
-function findClaude() {
-  const cands = [path.join(os.homedir(), '.local/bin/claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude'];
-  try { const p = execFileSync('which', ['claude'], { encoding: 'utf8' }).trim(); if (p) return p; } catch {}
-  return cands.find(p => fss.existsSync(p)) || '';
+/**
+ * Agent SDK 정보 — SDK 는 이 컴퓨터용 Claude Code 실행 파일을 함께 설치한다
+ * (@anthropic-ai/claude-agent-sdk-<OS>-<CPU>). 설정에 claude 경로가 없으면 그것을 쓴다.
+ */
+const require = createRequire(import.meta.url);
+export function sdkInfo() {
+  let version = null;
+  // SDK 의 exports 에 package.json 이 없어 require.resolve 로는 못 읽는다 → 설치 위치에서 직접 읽음
+  try { version = JSON.parse(fss.readFileSync(path.join(APP_DIR, 'node_modules/@anthropic-ai/claude-agent-sdk/package.json'), 'utf8')).version; } catch {}
+  const plat = `${process.platform}-${process.arch}`;
+  let bundled = null;
+  for (const pkg of [`@anthropic-ai/claude-agent-sdk-${plat}`, `@anthropic-ai/claude-agent-sdk-${plat}-musl`]) {
+    try {
+      const dir = path.dirname(require.resolve(`${pkg}/package.json`));
+      const bin = path.join(dir, process.platform === 'win32' ? 'claude.exe' : 'claude');
+      if (fss.existsSync(bin)) { bundled = bin; break; }
+    } catch {}
+  }
+  return { version, platform: plat, bundled };
 }
 
 const defaults = () => ({
   projectDir: process.env.PROJECT_DIR || process.cwd(),
   recentProjects: [],
-  claudePath: '',            // 비면 자동 탐색
+  claudePath: '',            // 비면 SDK 에 들어 있는 Claude Code 를 쓴다
   authMode: 'cli',           // cli: claude 에 로그인된 계정 그대로 / apiKey: 아래 키 사용
   apiKey: '',
   model: '',                 // 비면 Claude Code 기본값
@@ -41,12 +57,14 @@ let settings = defaults();
 try { settings = { ...settings, ...JSON.parse(fss.readFileSync(SETTINGS_FILE, 'utf8')) }; } catch {}
 
 export const getSettings = () => settings;
-export const claudePath = () => settings.claudePath || findClaude();
+/** 설정에 지정한 claude 경로 ('' = SDK 내장) */
+export const claudePath = () => (settings.claudePath || '').trim();
 
 /** 브라우저로 보낼 설정 — API 키 값은 보내지 않는다 */
 export function publicSettings() {
   const { apiKey, ...rest } = settings;
-  return { ...rest, hasApiKey: Boolean(apiKey), resolvedClaudePath: claudePath() };
+  const sdk = sdkInfo();
+  return { ...rest, hasApiKey: Boolean(apiKey), resolvedClaudePath: claudePath() || sdk.bundled || '', sdk };
 }
 
 export async function updateSettings(patch) {

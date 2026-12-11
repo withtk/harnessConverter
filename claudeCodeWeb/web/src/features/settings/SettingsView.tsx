@@ -35,7 +35,7 @@ export function SettingsView() {
   const submit = async (thenTest = false) => {
     setSaving(true);
     try {
-      const { hasApiKey: _h, resolvedClaudePath: _r, recentProjects: _p, ...patch } = f;
+      const { hasApiKey: _h, resolvedClaudePath: _r, recentProjects: _p, sdk: _s, ...patch } = f;
       await save({ ...patch, ...(apiKey ? { apiKey } : {}) });
       setApiKey('');
       setF(useApp.getState().settings); // 서버가 정리한 값(절대 경로 등)으로 맞춘다
@@ -75,7 +75,13 @@ export function SettingsView() {
           {f.authMode === 'apiKey' && (
             <PasswordInput label="API 키" placeholder={settings.hasApiKey ? '저장된 키가 있습니다 (바꿀 때만 입력)' : 'sk-ant-…'} value={apiKey} onChange={e => setApiKey(e.currentTarget.value)} />
           )}
-          <TextInput label="claude 실행 파일 경로" description="비우면 자동으로 찾습니다" placeholder={settings.resolvedClaudePath || '찾지 못함'} value={f.claudePath} onChange={e => set('claudePath', e.currentTarget.value)} />
+          <TextInput label="claude 실행 파일 경로 (선택)"
+            description={settings.sdk.bundled
+              ? `비우면 Agent SDK ${settings.sdk.version ?? ''} 에 들어 있는 Claude Code 를 씁니다 (${settings.sdk.platform}). 로그인·설정(~/.claude)은 터미널의 claude 와 같습니다.`
+              : `이 컴퓨터(${settings.sdk.platform})용 Claude Code 가 SDK 에 없습니다. claudeCodeWeb 폴더에서 npm install 을 다시 하거나, 여기에 claude 실행 파일(Windows 는 claude.exe) 경로를 넣으세요.`}
+            placeholder={settings.sdk.bundled ? 'SDK 내장 사용' : '예: C:\\Users\\나\\.local\\bin\\claude.exe'}
+            error={!settings.sdk.bundled && !f.claudePath ? 'Claude Code 실행 파일이 없습니다' : undefined}
+            value={f.claudePath} onChange={e => set('claudePath', e.currentTarget.value)} />
           <Select label="모델" data={modelOptions} value={f.model} onChange={v => set('model', v ?? '')} allowDeselect={false} />
           <Textarea label="추가 환경변수" description="한 줄에 KEY=VALUE (예: HTTPS_PROXY=…, CLAUDE_CODE_MAX_OUTPUT_TOKENS=…)" autosize minRows={2} ff="monospace" value={f.extraEnv} onChange={e => set('extraEnv', e.currentTarget.value)} />
           <Group>

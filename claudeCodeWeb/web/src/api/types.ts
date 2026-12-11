@@ -5,6 +5,7 @@ export interface Settings {
   recentProjects: string[];
   claudePath: string;
   resolvedClaudePath: string;
+  sdk: { version: string | null; platform: string; bundled: string | null };
   authMode: 'cli' | 'apiKey';
   hasApiKey: boolean;
   model: string;

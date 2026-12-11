@@ -1,9 +1,10 @@
 // Claude Code 연결 — Agent SDK 로 claude CLI 를 띄워 명령 실행·승인 처리·MCP/스킬 조회
 import crypto from 'node:crypto';
 import path from 'node:path';
+import fss from 'node:fs';
 import { execFile } from 'node:child_process';
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import { getSettings, claudePath, claudeEnv, addHistory, patchHistory, appendRunEvent } from './store.mjs';
+import { getSettings, claudePath, sdkInfo, claudeEnv, addHistory, patchHistory, appendRunEvent } from './store.mjs';
 import { docsRoot, saveResultDoc } from './docs.mjs';
 import { llmState, noteRetry, noteRateLimit, noteAssistantError, noteHealthyResponse, noteRunEnded } from './llm.mjs';
 
@@ -26,16 +27,16 @@ async function* idleInput(signal) { await new Promise(r => signal.addEventListen
 
 export async function inspect() {
   const s = getSettings();
-  const bin = claudePath();
   const checkedAt = Date.now();
-  if (!bin) return (inspectCache = { ok: false, error: 'claude 실행 파일을 찾지 못했습니다. 설정에서 경로를 지정하세요.', checkedAt, projectDir: s.projectDir });
+  let bin;
+  try { bin = resolveBin(); } catch (e) { return (inspectCache = { ok: false, error: e.message, checkedAt, projectDir: s.projectDir }); }
   const ac = new AbortController();
   let stderr = '';
   try {
-    const version = await cliVersion(bin);
+    const version = await cliVersion(bin || sdkInfo().bundled);
     const q = query({
       prompt: idleInput(ac.signal),
-      options: { cwd: s.projectDir, pathToClaudeCodeExecutable: bin, env: claudeEnv(), model: s.model || undefined, abortController: ac, stderr: d => { stderr += d; } },
+      options: { cwd: s.projectDir, pathToClaudeCodeExecutable: bin || undefined, env: claudeEnv(), model: s.model || undefined, abortController: ac, stderr: d => { stderr += d; } },
     });
     const init = await withTimeout(q.initializationResult(), 30000, '초기화 응답이 없습니다');
     // MCP 서버는 연결 중(pending)으로 시작한다. 최대 10초 기다린다.
@@ -59,6 +60,19 @@ export async function inspect() {
   }
   emit({ type: 'inspect', data: inspectCache });
   return inspectCache;
+}
+
+/** 설정의 claude 경로, 없으면 '' (SDK 내장). 둘 다 없으면 이유를 담아 던진다 */
+function resolveBin() {
+  const bin = claudePath();
+  if (bin) {
+    if (!fss.existsSync(bin)) throw new Error(`설정의 claude 경로에 파일이 없습니다: ${bin}`);
+    if (/\.(cmd|bat|ps1)$/i.test(bin)) throw new Error(`claude 경로는 실행 파일(claude.exe)이어야 합니다: ${bin}\n설정에서 경로를 비우면 SDK 에 들어 있는 Claude Code 를 씁니다.`);
+    return bin;
+  }
+  const sdk = sdkInfo();
+  if (!sdk.bundled) throw new Error(`이 컴퓨터(${sdk.platform})용 Claude Code 실행 파일이 SDK 에 없습니다.\nclaudeCodeWeb 폴더에서 npm install 을 다시 하세요. 다른 컴퓨터에서 복사한 node_modules 는 쓸 수 없습니다.\n(또는 설정에서 claude.exe / claude 경로를 지정하세요)`);
+  return '';
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -156,8 +170,7 @@ export function startRun({ prompt, resume }) {
   prompt = String(prompt || '').trim();
   if (!prompt) throw new Error('명령이 비었습니다');
   const s = getSettings();
-  const bin = claudePath();
-  if (!bin) throw new Error('claude 실행 파일을 찾지 못했습니다. 설정에서 경로를 지정하세요.');
+  const bin = resolveBin();
 
   const id = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
   const ac = new AbortController();
@@ -169,7 +182,7 @@ export function startRun({ prompt, resume }) {
     prompt,
     options: {
       cwd: s.projectDir,
-      pathToClaudeCodeExecutable: bin,
+      pathToClaudeCodeExecutable: bin || undefined,
       env: claudeEnv(),
       model: s.model || undefined,
       permissionMode: s.permissionMode,
