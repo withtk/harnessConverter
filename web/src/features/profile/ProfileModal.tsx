@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, ScrollArea, Stack, Text, UnstyledButton } from '@mantine/core';
 import { harnessApi } from '@/api/endpoints';
-import type { ProfileListItem, ProfileValidation } from '@/api/types';
+import { KIND_LABEL, type ProfileListItem, type ProfileValidation } from '@/api/types';
 import { toast, toastError } from '@/lib/notify';
 import { DocView } from '../doc/DocView';
 import { useConfigStore } from '../config/configStore';
@@ -56,7 +56,7 @@ function SidePanel({ name, list, sel, onSelect }: { name: string; list: ProfileL
             <Item key={h.path} active={sel?.path === h.path} title={why(h.file)} sub={fmt(h.mtime)}
               onClick={() => onSelect({ path: h.path, label: `${why(h.file)} · ${fmt(h.mtime)}`, restore: h.file })} />
           ))}
-          {others.length > 0 && <Text size="xs" fw={700} c="dimmed" px={6} mt={8}>다른 프로젝트</Text>}
+          {others.length > 0 && <Text size="xs" fw={700} c="dimmed" px={6} mt={8}>다른 {KIND_LABEL[others[0].kind]} 프로젝트</Text>}
           {others.map(p => (
             <Item key={p.name} active={sel?.path === p.profile!.path} title={p.name} sub={fmt(p.profile!.mtime)}
               onClick={() => onSelect({ path: p.profile!.path, label: p.name })} />
@@ -74,8 +74,9 @@ export function ProfilePage() {
   const [list, setList] = useState<ProfileListItem[] | null>(null);
   const [sel, setSel] = useState<Sel>(null);
   const [busy, setBusy] = useState(false);
-  const reloadList = () => harnessApi.profiles().then(setList, toastError);
-  useEffect(() => { void reloadList(); }, [info?.updatedAt]);
+  // 같은 종류의 프로젝트만 (전공정·후공정은 섞지 않는다)
+  const reloadList = () => harnessApi.profiles(info?.kind).then(setList, toastError);
+  useEffect(() => { void reloadList(); }, [info?.updatedAt, info?.kind]);
 
   if (!info) return <Text size="sm" c="dimmed">불러오는 중…</Text>;
 

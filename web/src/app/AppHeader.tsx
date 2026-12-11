@@ -114,6 +114,7 @@ function ProjectChip() {
   const asis = useConfigStore(s => s.cfg.asis);
   const tobe = useConfigStore(s => s.cfg.tobe);
   const scanDirs = useConfigStore(s => s.cfg.scanDirs);
+  const kind = useConfigStore(s => s.cfg.kind);
   const openProject = useUiStore(s => s.openProject);
   return (
     <Tooltip label={asis ? <Stack gap={2}><Text size="xs">AS-IS: {asis}</Text><Text size="xs">TO-BE: {tobe || '–'}</Text><Text size="xs" c="dimmed">누르면 바꿉니다</Text></Stack> : '분석할 프로젝트를 고르세요'} multiline maw={480}>
@@ -125,7 +126,7 @@ function ProjectChip() {
         style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 'var(--mantine-radius-sm)', display: 'flex', alignItems: 'center', gap: 6 }}
       >
         <IconFolder size={14} style={{ flex: 'none' }} />
-        <Text size="sm" ff="monospace" truncate="end">{projectLabel(asis, tobe, scanDirs)}</Text>
+        <Text size="sm" ff="monospace" truncate="end">{projectLabel(asis, tobe, scanDirs, kind)}</Text>
       </UnstyledButton>
     </Tooltip>
   );

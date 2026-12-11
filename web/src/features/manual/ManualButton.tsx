@@ -27,7 +27,7 @@ function Steps({ steps }: { steps: Step[] }) {
 }
 
 const STEPS: Step[] = [
-  { title: <>프로젝트 열기</>, body: <>헤더의 프로젝트 이름 → AS-IS 폴더 고르고 <B>열기</B>.</> },
+  { title: <>프로젝트 열기</>, body: <>헤더의 프로젝트 이름 → AS-IS 폴더와 종류(<B>전공정</B> Vert.x · <B>후공정</B> JSP) 고르고 <B>열기</B>.</> },
   { title: <><B>전체 구조 분석</B></>, body: <>프로젝트 구조를 정리한 프로필을 만듭니다. <B>프로필 보기</B>로 확인합니다.</> },
   { title: <>파일 고르고 <B>분석 실행</B></>, body: <>왼쪽 목록에서 1~5개 체크 → 실행.</> },
   { title: <>노트 확인</>, body: <>오른쪽 <B>노트 보기</B>. 틀린 곳은 <B>편집</B>.</> },
@@ -56,7 +56,7 @@ export function ManualBody() {
           </div>
         ))}
       </Stack>
-      <Text size="xs" c="dimmed">결과는 콘솔 <code>.profiles/&lt;AS-IS 폴더 이름&gt;/</code> 에 쌓입니다.</Text>
+      <Text size="xs" c="dimmed">결과는 콘솔 <code>.profiles/&lt;전공정·후공정&gt;/&lt;AS-IS 폴더 이름&gt;/</code> 에 쌓이고, 두 종류는 섞이지 않습니다.</Text>
     </Stack>
   );
 }

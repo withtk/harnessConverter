@@ -24,8 +24,9 @@ function harnessToken(): Plugin {
 
 export default defineConfig({
   plugins: [react(), harnessToken()],
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)), '@docs': fileURLToPath(new URL('../docs', import.meta.url)) } },
   server: {
+    fs: { allow: ['..'] }, // 기본 프롬프트를 ../docs/migration/prompts 에서 읽는다
     proxy: {
       '/api': {
         target: API,

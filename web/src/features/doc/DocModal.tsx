@@ -1,3 +1,4 @@
+import { KIND_LABEL } from '@/api/types';
 import { ActionIcon, Group, Modal, Text, Tooltip } from '@mantine/core';
 import { IconArrowLeft } from '@/components/icons';
 import { ProfilePage } from '../profile/ProfileModal';
@@ -10,7 +11,7 @@ import { DocView } from './DocView';
 const ROOT_LABEL = { tobe: 'TO-BE', analysis: '콘솔 분석 폴더 (AS-IS별)', profile: '콘솔 프로필 폴더', profiles: '콘솔 .profiles (읽기 전용)', asis: 'AS-IS (읽기 전용)', file: '규칙 파일' } as const;
 
 function pageTitle(p: DocPage) {
-  if (p.type === 'profile') return `프로필 · ${useProfileStore.getState().info?.name ?? ''}`;
+  if (p.type === 'profile') { const i = useProfileStore.getState().info; return `${i?.kind ? `${KIND_LABEL[i.kind]} ` : ''}프로필 · ${i?.name ?? ''}`; }
   if (p.type === 'round') return `분석 기록 ${p.id.toUpperCase()}`;
   if (p.type === 'jobfile') return p.rel.split('/').pop() ?? p.rel;
   return p.ref.title ?? p.ref.path.split('/').pop() ?? p.ref.path;

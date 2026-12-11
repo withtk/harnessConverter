@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 테스트 프리셋 (LLM 없음): 분석 흐름을 하네스 없이 확인한다.
 // 사용: node dry-learn.mjs <role> <asis> <file> <notePath> <proposedPath> <summaryPath> <profilePath>   (프롬프트는 stdin)
-//   role=file  → 노트(섹션 1~8)를 notePath 에 쓴다
+//   role=file  → 노트(후공정 섹션 1~8, 전공정 1~9)를 notePath 에 쓴다
 //   role=merge → 프로필 개정안(섹션 1~7)과 라운드 요약(섹션 1~6)을 쓴다
 //   role=analyze → AS-IS 분석 프로필(섹션 1~7)을 profilePath 에 쓴다
 import fs from 'node:fs';
@@ -25,7 +25,33 @@ const write = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 await sleep(600);
-if (role === 'file') {
+// 전공정(Vert.x) 노트는 .profiles/전공정/<이름>/notes/ 아래 — 섹션 1~9
+const pre = /[\\/]notes[\\/]/.test(notePath || '');
+if (role === 'file' && pre) {
+  const ref = code.slice(0, 3);
+  write(notePath, `# 분석 노트: ${file}
+## 1. 요약
+- (테스트 프리셋) \`${file}\` 소스. 진입점·도메인은 LLM 없이 만든 가짜 값
+## 2. 진입점
+| # | 방식 | 경로·주소 | 핸들러 | 앞에 걸린 핸들러 | 권한 |
+|---|---|---|---|---|---|
+| 1 | HTTP | GET /api/test (테스트) | - | - | - |
+## 3. 요청·응답 계약
+- (테스트) 없음
+## 4. 호출 사슬
+- \`${file}\` → ${ref.map(f => `\`${f}\``).join(' → ')}
+## 5. 비동기·스레드
+- (테스트) 따라가지 않음
+## 6. 데이터·트랜잭션
+- SQL: (테스트) ${ref.filter(f => f.endsWith('.xml')).map(f => `\`${f}\``).join(', ') || '없음'}
+## 7. TO-BE 설계안
+- API 목록: | GET | /api/test | - | - | \`${file}\` | 같음 |
+## 8. 프로필과 다른 점·새로 알게 된 것
+- (테스트) 기반 클래스 후보 \`${ref[0] ?? file}\`
+## 9. 미확인
+- 테스트 프리셋이라 실제로 따라가지 않음
+`);
+} else if (role === 'file') {
   const ref = code.slice(0, 3);
   write(notePath, `# 분석 노트: ${file}
 ## 1. 요약

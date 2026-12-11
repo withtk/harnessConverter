@@ -6,11 +6,10 @@
 ## 구성 단위
 - 업무 도메인 하나 = Controller 1 + Service 1 + Mapper 1(+XML) + DTO 여러 개.
 - 같은 도메인의 Controller가 이미 있으면 **새로 만들지 않고 메서드를 추가**한다. 같은 SQL을 쓰는 Mapper 메서드가 이미 있으면 재사용한다.
-- 여러 JSP가 같은 AS-IS 서버 기능을 부르면 API는 하나만 만든다.
-- 화면이 쓰는 데이터는 빠짐없이 API로 만든다. JSP 스크립틀릿·EL로 서버가 화면에 심던 값(`${list}`, `<%= %>`, 세션 값), 공통코드·콤보 목록, 팝업 조회도 포함. 여기서 빠지면 구현한 화면에 데이터가 빈다.
+- 여러 진입점이 같은 AS-IS 서버 기능을 부르면 API는 하나만 만든다.
 
 ## Controller
-- 화면 렌더링용 Controller(JSP 반환)는 만들지 않는다. 모두 `@RestController`, JSON 응답.
+- 모두 `@RestController`, JSON 응답.
 - AS-IS URL 하나가 조회/저장을 파라미터(예: `mode=save`, `cmd=`)로 나누면 TO-BE에서는 API를 나눈다: 조회 GET, 등록 POST, 수정 PUT(또는 기준 방식), 삭제 DELETE.
 - 메서드마다 출처 주석:
   ```java
@@ -21,8 +20,8 @@
 ## 요청·응답 DTO
 - `Map<String, Object>` 로 받거나 돌려주지 않는다. 필드를 명시한 DTO를 만든다.
 - 필드 이름은 camelCase. AS-IS 파라미터·컬럼명(`SAL_YM`, `salYm`, `sal_ym`)과의 대응은 MyBatis 매핑(별칭·`mapUnderscoreToCamelCase`·resultMap)으로 맞추고, 원래 이름을 `@Schema(description = "급여년월 (AS-IS: SAL_YM)")` 처럼 남긴다.
-- AS-IS의 화면 검증(필수, 길이, 형식)과 서버 검증을 Bean Validation(`@NotBlank` `@Size` `@Pattern`)으로 옮긴다. 검증 문구는 AS-IS 메시지를 그대로 쓴다.
-- 날짜·숫자: AS-IS가 문자열(`yyyyMMdd`)로 주고받으면 문자열을 유지한다. 타입을 바꾸면 SQL·화면 양쪽이 바뀌므로 함부로 바꾸지 않는다. 금액은 `BigDecimal`.
+- AS-IS의 입력 검증(필수, 길이, 형식 — 후공정은 화면 검증 포함)을 Bean Validation(`@NotBlank` `@Size` `@Pattern`)으로 옮긴다. 검증 문구는 AS-IS 메시지를 그대로 쓴다.
+- 날짜·숫자: AS-IS가 문자열(`yyyyMMdd`)로 주고받으면 문자열을 유지한다. 타입을 바꾸면 SQL·호출하는 쪽이 바뀌므로 함부로 바꾸지 않는다. 금액은 `BigDecimal`.
 
 ## Service
 - 업무 로직, 트랜잭션 경계는 Service에. AS-IS에서 한 요청 안에서 함께 처리되던 DB 작업들은 하나의 `@Transactional` 메서드로 묶는다.
@@ -39,7 +38,7 @@
 - 페이징: 기준 구현의 방식을 따른다(PageHelper/직접 ROWNUM 등). AS-IS 페이징 SQL이 있으면 그 SQL을 우선한다.
 
 ## Swagger
-- 모든 Controller에 `@Tag`, 모든 API에 `@Operation(summary = 화면 기능명)`.
+- 모든 Controller에 `@Tag`, 모든 API에 `@Operation(summary = 기능명)`.
 - DTO 필드에 `@Schema(description, example)`. description에는 한글 의미 + AS-IS 이름.
 - 표기 형식은 기준 Controller의 문구 형식을 그대로 따른다.
 

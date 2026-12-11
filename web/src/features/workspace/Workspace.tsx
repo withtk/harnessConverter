@@ -6,18 +6,20 @@ import { LiveLog, useJobRunning, useJobStore } from '../job';
 import { useLearnStore } from '../learn/learnStore';
 import { profileSummary, useProfileStore, useProfileSync } from '../profile/profileStore';
 import { FilesPanel } from '../scan/FilesPanel';
-import { isFragment, useScanStore } from '../scan/scanStore';
+import { isSecondary, useScanStore } from '../scan/scanStore';
 import { useConfigStore } from '../config/configStore';
 import { FileDetail } from './FileDetail';
 import classes from './workspace.module.css';
 
 const NONE: string[] = [];
 
-/** 화면(조각 뺀 JSP) 중 몇 개를 분석했는지 */
+/** 분석할 파일(후공정: 조각 뺀 JSP, 전공정: 진입점 소스) 중 몇 개를 분석했는지 */
 function useProgress() {
   const files = useScanStore(s => s.result?.files);
+  const kind = useConfigStore(s => s.cfg.kind);
   const status = useLearnStore(s => s.status);
-  const screens = (files ?? []).filter(f => !isFragment(f));
+  const all = files ?? [];
+  const screens = all.filter(f => !isSecondary(f, kind, all));
   return { total: screens.length, analyzed: screens.filter(f => !!status?.files[f.rel]).length };
 }
 
@@ -31,6 +33,7 @@ function Tools() {
   const starting = useProfileStore(s => s.starting);
   const openView = useProfileStore(s => s.openView);
   const asis = useConfigStore(s => s.cfg.asis);
+  const kind = useConfigStore(s => s.cfg.kind);
   const pending = useLearnStore(s => s.status?.pending) ?? NONE;
   const rounds = useLearnStore(s => s.status?.rounds ?? 0);
   const hasJob = useJobStore(s => !!s.job);
@@ -49,7 +52,7 @@ function Tools() {
       <Button size="xs" variant="default" leftSection={<IconFileSearch size={14} />} disabled={!info?.exists && !info?.fingerprint} onClick={openView}>프로필 보기</Button>
       <HelpTip help="analyze" />
       <Divider orientation="vertical" />
-      <Text size="sm" c="dimmed" title="include 조각을 뺀 파일 중 분석 노트가 있는 것">분석됨 {p.analyzed} / {p.total}</Text>
+      <Text size="sm" c="dimmed" title={kind === 'pre' ? '진입점 소스 중 분석 노트가 있는 것' : 'include 조각을 뺀 JSP 중 분석 노트가 있는 것'}>분석됨 {p.analyzed} / {p.total}</Text>
       <Button size="xs" variant="default" onClick={() => openPanel('rounds')} rightSection={pending.length ? <Badge size="xs" color="violet" circle>{pending.length}</Badge> : undefined}>
         분석 기록{rounds ? ` (${rounds})` : ''}
       </Button>

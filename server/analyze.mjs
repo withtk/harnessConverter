@@ -3,20 +3,26 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import fss from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { KINDS, KIND_IDS, detectKind, isKind } from './kinds.mjs';
 
 export const SKIP_DIRS = new Set(['node_modules', '.git', '.svn', 'target', 'build', 'dist', 'out', 'bin', '.idea', '.gradle', '.vscode']);
 const TEXT_EXT = new Set(['.java', '.jsp', '.jspf', '.inc', '.tag', '.tld', '.xml', '.js', '.properties', '.html', '.htm', '.sql', '.gradle', '.xfdl', '.xjs', '.json', '.yml', '.yaml']);
 const MAX_FILES = 40000, MAX_READ = 256 * 1024;
 
-/* ---------- 프로필·분석 결과 위치 (콘솔 아래 .profiles/<AS-IS 최상위 폴더 이름>/) ----------
-   AS-IS 프로젝트 폴더 이름이 곧 분류다: /work/legacy-shop → .profiles/legacy-shop/legacy-shop-profile.md
-   경로가 바뀌어도(다른 PC·임시 폴더) 이름이 같으면 같은 결과를 그대로 불러온다. 이름이 같은 다른 프로젝트는 같은 폴더를 쓴다.
+/* ---------- 프로필·분석 결과 위치 (콘솔 아래 .profiles/<종류>/<AS-IS 최상위 폴더 이름>/) ----------
+   종류(전공정·후공정)가 첫 분류, AS-IS 프로젝트 폴더 이름이 둘째 분류다:
+   /work/order-api (전공정) → .profiles/전공정/order-api/order-api-profile.md
+   /work/legacy-shop (후공정) → .profiles/후공정/legacy-shop/legacy-shop-profile.md
+   두 종류는 섞이지 않는다: 폴더·목록·프롬프트·규칙·노트 형식이 따로다.
+   경로가 바뀌어도(다른 PC·임시 폴더) 종류와 이름이 같으면 같은 결과를 그대로 불러온다.
    프로필을 새로 쓰거나 승인으로 바꿀 때마다 이전 것은 profile-history/ 에 시각을 붙여 쌓는다.
    AS-IS는 읽기 전용이라 그 안에 쓰지 않는다. */
 export const PROFILES_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.profiles'); // 프로젝트 루트/.profiles
 const safeName = s => (s || 'root').replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^\.+/, '_').slice(0, 80);
 export const profileName = asis => safeName(path.basename(path.resolve(asis)));
+const KIND_DIRS = new Set(KIND_IDS.map(k => KINDS[k].dir));
 const filesIn = (dir, name) => ({
   dir, name,
   profile: path.join(dir, `${name}-profile.md`),
@@ -25,9 +31,35 @@ const filesIn = (dir, name) => ({
   fpMd: path.join(dir, `${name}-fingerprint.md`),
   fpJson: path.join(dir, 'fingerprint.json'),
 });
-export const profilePaths = asis => {
+
+/* ---------- AS-IS → 종류·폴더 (.profiles/index.json) ----------
+   프로젝트를 열 때(스캔) 고른 종류를 경로마다 적어 둔다. 그 뒤의 모든 요청은 이 기록으로 폴더를 찾는다 */
+const INDEX = path.join(PROFILES_ROOT, 'index.json');
+const readIndexSync = () => { try { return JSON.parse(fss.readFileSync(INDEX, 'utf8')) || {}; } catch { return {}; } };
+let index = readIndexSync();
+let indexWrites = Promise.resolve();
+const saveIndex = () => {
+  const snap = JSON.stringify(index, null, 2);
+  const run = indexWrites.then(async () => { await fs.mkdir(PROFILES_ROOT, { recursive: true }); await fs.writeFile(INDEX, snap); });
+  indexWrites = run.catch(() => {});
+  return run.catch(() => {});
+};
+const kindDirOf = (kind, name) => path.join(PROFILES_ROOT, KINDS[kind].dir, name);
+
+/** 이 AS-IS의 종류: 연 기록 → 없으면 같은 이름 폴더가 한 종류에만 있을 때 그 종류. 모르면 null */
+export function kindOf(asis) {
+  const abs = path.resolve(asis);
+  const k = index[abs]?.kind;
+  if (isKind(k)) return k;
+  const name = profileName(abs);
+  const has = KIND_IDS.filter(id => fss.existsSync(kindDirOf(id, name)));
+  return has.length === 1 ? has[0] : null;
+}
+
+export const profilePaths = (asis, kind = kindOf(asis)) => {
+  if (!isKind(kind)) throw new Error('이 AS-IS가 전공정인지 후공정인지 모릅니다. 프로젝트를 다시 열어 종류를 고르세요');
   const name = profileName(asis);
-  return { ...filesIn(path.join(PROFILES_ROOT, name), name), rel: `.profiles/${name}/${name}-profile.md` };
+  return { ...filesIn(kindDirOf(kind, name), name), kind, rel: `.profiles/${KINDS[kind].dir}/${name}/${name}-profile.md` };
 };
 const stamp = (t = new Date()) => {
   const p = n => String(n).padStart(2, '0');
@@ -41,33 +73,34 @@ export async function historyPathFor(P, why) {
   return f;
 }
 
-/* ---------- AS-IS → 폴더 맵핑 (.profiles/index.json) ----------
-   폴더는 AS-IS 폴더 이름으로 정해진다. index.json 은 그 이름으로 어느 경로들을 열었는지 사람이 보는 기록이다 */
-const INDEX = path.join(PROFILES_ROOT, 'index.json');
-let indexWrites = Promise.resolve();
-export function registerAsis(asis) {
-  const abs = path.resolve(asis), key = profileName(abs);
-  const run = indexWrites.then(async () => {
-    const m = JSON.parse(await fs.readFile(INDEX, 'utf8').catch(() => '{}')) || {};
-    if (m[abs]?.dir === key) return;
-    m[abs] = { dir: key, at: Date.now() };
-    await fs.mkdir(PROFILES_ROOT, { recursive: true });
-    await fs.writeFile(INDEX, JSON.stringify(m, null, 2));
-  });
-  indexWrites = run.catch(() => {});
-  return run.catch(() => {});
+/**
+ * AS-IS 경로를 종류와 함께 기록한다. kind 를 안 주면 기록된 종류를 그대로 쓴다.
+ * 같은 AS-IS의 종류를 바꾸면 쌓인 결과 폴더도 새 종류 아래로 옮긴다(새 종류에 같은 이름 폴더가 없을 때만)
+ */
+export async function registerAsis(asis, kind) {
+  const abs = path.resolve(asis), name = profileName(abs);
+  const prev = kindOf(abs);
+  const k = isKind(kind) ? kind : prev;
+  if (!isKind(k)) throw new Error('프로젝트 종류(전공정·후공정)를 고르세요');
+  if (prev && prev !== k) {
+    const from = kindDirOf(prev, name), to = kindDirOf(k, name);
+    if (fss.existsSync(from) && !fss.existsSync(to)) {
+      await fs.mkdir(path.dirname(to), { recursive: true });
+      await fs.rename(from, to);
+      for (const v of Object.values(index)) if (v.dir === name && v.kind === prev) v.kind = k;
+    }
+  }
+  if (index[abs]?.dir === name && index[abs]?.kind === k) return k;
+  index[abs] = { dir: name, kind: k, at: Date.now() };
+  await saveIndex();
+  return k;
 }
 
-/** 예전 저장 구조(.profiles/<이름>-<해시10>/asis-profile.md …)를 .profiles/<이름>/ 으로 한 번 옮긴다.
-    같은 이름 폴더가 여럿이면 최근 것을 먼저 옮기고, 이미 있는 파일은 덮지 않는다(남은 것은 그 자리에 둔다) */
+/** 예전 저장 구조를 .profiles/<종류>/<이름>/ 으로 한 번 옮긴다.
+    1) .profiles/<이름>-<해시10>/asis-profile.md … → .profiles/<이름>/ (파일 이름도 새 규칙으로)
+    2) .profiles/<이름>/ (종류 없음) → .profiles/<종류>/<이름>/. 종류는 기록된 AS-IS 경로를 판별하거나, 남은 지문·프로필로 정한다
+    같은 이름 폴더가 여럿이면 최근 것을 먼저 옮기고, 이미 있는 파일은 덮지 않는다(남은 것은 <이름>/_old/ 에 둔다) */
 export async function migrateProfileDirs(log = () => {}) {
-  const entries = await fs.readdir(PROFILES_ROOT, { withFileTypes: true }).catch(() => []);
-  const old = [];
-  for (const e of entries) {
-    const m = e.isDirectory() && e.name.match(/^(.+)-[0-9a-f]{10}$/);
-    if (m) old.push({ dir: path.join(PROFILES_ROOT, e.name), name: safeName(m[1]), mtime: (await fs.stat(path.join(PROFILES_ROOT, e.name))).mtimeMs });
-  }
-  old.sort((a, b) => b.mtime - a.mtime);
   const exists = p => fs.stat(p).then(() => true, () => false);
   const moveTree = async (from, to) => {
     let left = 0;
@@ -80,9 +113,22 @@ export async function migrateProfileDirs(log = () => {}) {
     if (!left) await fs.rmdir(from).catch(() => {});
     return left;
   };
+  const moveDir = async (from, toDir, name, label) => {
+    const left = await moveTree(from, toDir).catch(e => (log(`프로필 폴더 옮기기 실패 ${from}: ${e.message}`), -1));
+    // 겹쳐서 못 옮긴 파일은 지우지 않고 <이름>/_old/<예전 폴더>/ 에 모아 둔다 (목록·다음 정리에 다시 안 걸리게)
+    if (left > 0) await fs.mkdir(path.join(toDir, '_old'), { recursive: true }).then(() => fs.rename(from, path.join(toDir, '_old', path.basename(from)))).catch(() => {});
+    log(left > 0 ? `프로필 폴더 ${path.basename(from)} → ${label} (겹친 파일 ${left}개는 ${label}_old/ 에 둠)` : `프로필 폴더 ${path.basename(from)} → ${label}`);
+  };
+
+  // 1) <이름>-<해시10>/ → <이름>/
+  const old = [];
+  for (const e of await fs.readdir(PROFILES_ROOT, { withFileTypes: true }).catch(() => [])) {
+    const m = e.isDirectory() && e.name.match(/^(.+)-[0-9a-f]{10}$/);
+    if (m) old.push({ dir: path.join(PROFILES_ROOT, e.name), name: safeName(m[1]), mtime: (await fs.stat(path.join(PROFILES_ROOT, e.name))).mtimeMs });
+  }
+  old.sort((a, b) => b.mtime - a.mtime);
   for (const o of old) {
     const P = filesIn(path.join(PROFILES_ROOT, o.name), o.name);
-    // 파일 이름도 새 규칙으로: asis-profile.md → <이름>-profile.md, fingerprint.md → <이름>-fingerprint.md, .prev → 이력
     const ren = async (a, b) => { if (await exists(a) && !(await exists(b))) await fs.rename(a, b); };
     await ren(path.join(o.dir, 'asis-profile.md'), path.join(o.dir, path.basename(P.profile)));
     await ren(path.join(o.dir, 'fingerprint.md'), path.join(o.dir, path.basename(P.fpMd)));
@@ -90,41 +136,64 @@ export async function migrateProfileDirs(log = () => {}) {
       await fs.mkdir(path.join(o.dir, 'profile-history'), { recursive: true });
       await ren(path.join(o.dir, 'asis-profile.prev.md'), path.join(o.dir, 'profile-history', `${o.name}-profile-prev.md`));
     }
-    const left = await moveTree(o.dir, P.dir).catch(e => (log(`프로필 폴더 옮기기 실패 ${o.dir}: ${e.message}`), -1));
-    // 겹쳐서 못 옮긴 파일은 지우지 않고 <이름>/_old/<예전 폴더>/ 에 모아 둔다 (목록·다음 정리에 다시 안 걸리게)
-    if (left > 0) await fs.mkdir(path.join(P.dir, '_old'), { recursive: true }).then(() => fs.rename(o.dir, path.join(P.dir, '_old', path.basename(o.dir)))).catch(() => {});
-    log(left > 0 ? `프로필 폴더 ${path.basename(o.dir)} → ${o.name}/ (겹친 파일 ${left}개는 ${o.name}/_old/ 에 둠)` : `프로필 폴더 ${path.basename(o.dir)} → ${o.name}/`);
+    await moveDir(o.dir, P.dir, o.name, `${o.name}/`);
   }
-  if (old.length) {
-    const m = JSON.parse(await fs.readFile(INDEX, 'utf8').catch(() => '{}')) || {};
-    for (const [abs, v] of Object.entries(m)) v.dir = profileName(abs);
-    await fs.writeFile(INDEX, JSON.stringify(m, null, 2)).catch(() => {});
+
+  // 2) <이름>/ → <종류>/<이름>/
+  let moved = 0;
+  for (const e of await fs.readdir(PROFILES_ROOT, { withFileTypes: true }).catch(() => [])) {
+    if (!e.isDirectory() || KIND_DIRS.has(e.name) || e.name.startsWith('_') || e.name.startsWith('.')) continue;
+    const from = path.join(PROFILES_ROOT, e.name), name = e.name;
+    const paths = Object.entries(index).filter(([abs, v]) => v.dir === name || profileName(abs) === name).map(([abs]) => abs);
+    let kind = paths.map(p => index[p]?.kind).find(isKind) || null;
+    for (const p of paths) {
+      if (kind) break;
+      if ((await fs.stat(p).catch(() => null))?.isDirectory()) kind = (await detectKind(p)).kind;
+    }
+    if (!kind) {
+      // AS-IS가 이 PC에 없으면 남은 지문·프로필로: JSP 화면이 있으면 후공정, Vert.x 흔적이 있으면 전공정
+      const fp = JSON.parse(await fs.readFile(path.join(from, 'fingerprint.json'), 'utf8').catch(() => 'null'));
+      const prof = await fs.readFile(path.join(from, `${name}-profile.md`), 'utf8').catch(() => '');
+      if (fp?.jsp?.total) kind = 'post';
+      else if (fp?.routes?.length || fp?.buses?.length || /vert\.?x/i.test(prof)) kind = 'pre';
+      else if (/\.jsp\b|JSP/.test(prof) || await exists(path.join(from, 'screens'))) kind = 'post';
+    }
+    if (!kind) { log(`프로필 폴더 ${name}/ 의 종류를 알 수 없어 그대로 둡니다 (프로젝트를 열어 종류를 고르면 옮겨집니다)`); continue; }
+    await moveDir(from, kindDirOf(kind, name), name, `${KINDS[kind].dir}/${name}/`);
+    for (const p of paths) index[p] = { ...index[p], dir: name, kind };
+    moved++;
+  }
+  if (old.length || moved) {
+    for (const [abs, v] of Object.entries(index)) v.dir = profileName(abs);
+    await saveIndex();
   }
 }
 
-/** 프로필 목록: .profiles/ 아래 프로젝트(폴더 이름)마다 지금 프로필과 쌓인 이력 */
-export async function listProfiles() {
-  const index = JSON.parse(await fs.readFile(INDEX, 'utf8').catch(() => '{}')) || {};
+/** 프로필 목록: .profiles/<종류>/ 아래 프로젝트(폴더 이름)마다 지금 프로필과 쌓인 이력. kind 를 주면 그 종류만 */
+export async function listProfiles(kind) {
   const out = [];
-  for (const e of await fs.readdir(PROFILES_ROOT, { withFileTypes: true }).catch(() => [])) {
-    if (!e.isDirectory() || e.name.startsWith('_') || e.name.startsWith('.')) continue;
-    const P = filesIn(path.join(PROFILES_ROOT, e.name), e.name);
-    const st = await fs.stat(P.profile).catch(() => null);
-    const history = [];
-    for (const h of await fs.readdir(P.history).catch(() => [])) {
-      if (!h.endsWith('.md')) continue;
-      const hs = await fs.stat(path.join(P.history, h)).catch(() => null);
-      if (hs?.isFile()) history.push({ path: `${e.name}/profile-history/${h}`, file: h, mtime: hs.mtimeMs, size: hs.size });
+  for (const k of isKind(kind) ? [kind] : KIND_IDS) {
+    const kdir = KINDS[k].dir, base = path.join(PROFILES_ROOT, kdir);
+    for (const e of await fs.readdir(base, { withFileTypes: true }).catch(() => [])) {
+      if (!e.isDirectory() || e.name.startsWith('_') || e.name.startsWith('.')) continue;
+      const P = filesIn(path.join(base, e.name), e.name), at = `${kdir}/${e.name}`;
+      const st = await fs.stat(P.profile).catch(() => null);
+      const history = [];
+      for (const h of await fs.readdir(P.history).catch(() => [])) {
+        if (!h.endsWith('.md')) continue;
+        const hs = await fs.stat(path.join(P.history, h)).catch(() => null);
+        if (hs?.isFile()) history.push({ path: `${at}/profile-history/${h}`, file: h, mtime: hs.mtimeMs, size: hs.size });
+      }
+      history.sort((a, b) => b.mtime - a.mtime);
+      const meta = JSON.parse(await fs.readFile(P.meta, 'utf8').catch(() => 'null'));
+      const paths = Object.entries(index).filter(([, v]) => v.dir === e.name && v.kind === k).sort((a, b) => b[1].at - a[1].at).map(([p]) => p);
+      out.push({
+        kind: k, name: e.name, paths,
+        profile: st ? { path: `${at}/${path.basename(P.profile)}`, file: path.basename(P.profile), mtime: st.mtimeMs, size: st.size, ok: meta?.validation?.ok ?? null } : null,
+        history,
+        notes: await fs.stat(path.join(P.dir, KINDS[k].notesDir)).then(() => true, () => false),
+      });
     }
-    history.sort((a, b) => b.mtime - a.mtime);
-    const meta = JSON.parse(await fs.readFile(P.meta, 'utf8').catch(() => 'null'));
-    const paths = Object.entries(index).filter(([, v]) => v.dir === e.name).sort((a, b) => b[1].at - a[1].at).map(([k]) => k);
-    out.push({
-      name: e.name, paths,
-      profile: st ? { path: `${e.name}/${path.basename(P.profile)}`, file: path.basename(P.profile), mtime: st.mtimeMs, size: st.size, ok: meta?.validation?.ok ?? null } : null,
-      history,
-      notes: await fs.stat(path.join(P.dir, 'screens')).then(() => true, () => false),
-    });
   }
   return out.sort((a, b) => (b.profile?.mtime ?? 0) - (a.profile?.mtime ?? 0) || a.name.localeCompare(b.name));
 }
@@ -189,7 +258,7 @@ const isVendorJs = rel => /(\.min\.js$|jquery|bootstrap|lodash|moment|vendor|lib
  * AS-IS를 훑어 프레임워크 단서를 모은다. LLM 없이 몇 초 안에 끝난다.
  * @returns {{ json: object, md: string }}
  */
-export async function fingerprint(root, onProgress = () => {}, { focus = [] } = {}) {
+export async function fingerprint(root, onProgress = () => {}, { focus = [], kind = null } = {}) {
   const files = []; const extCount = {}; const dirFiles = {};
   async function go(dir) {
     let ents; try { ents = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
@@ -292,7 +361,7 @@ export async function fingerprint(root, onProgress = () => {}, { focus = [] } = 
   const pages = (allPages.some(j => inFocus(j.rel)) ? allPages.filter(j => inFocus(j.rel)) : allPages).sort((a, b) => a.size - b.size);
   const samples = []; const seenDir = new Set();
   for (const q of [0.5, 0.75, 0.9, 0.3, 0.6, 0.95, 0.4, 0.8]) {
-    if (!pages.length || samples.length >= 6) break;
+    if (kind === 'pre' || !pages.length || samples.length >= 6) break; // 전공정은 화면 샘플 없음
     let i = Math.min(pages.length - 1, Math.floor(pages.length * q));
     for (let k = 0; k < pages.length && (seenDir.has(path.dirname(pages[i].rel)) || samples.includes(pages[i].rel)); k++) i = (i + 1) % pages.length;
     if (!samples.includes(pages[i].rel)) { samples.push(pages[i].rel); seenDir.add(path.dirname(pages[i].rel)); }
@@ -300,7 +369,7 @@ export async function fingerprint(root, onProgress = () => {}, { focus = [] } = 
 
   // 화면 파일이 없거나 적으면 진입점 등록문이 많은 자바 파일에서 추적용 샘플을 고른다 (서로 다른 폴더)
   const entrySamples = [];
-  if (samples.length < 2) {
+  if (kind !== 'post' && samples.length < 2) { // 후공정은 화면 샘플만
     const seen = new Set();
     for (const e of entries.filter(x => inFocus(x.rel)).concat(entries.filter(x => !inFocus(x.rel))).sort((a, b) => b.n - a.n)) {
       if (entrySamples.length >= 6) break;
@@ -406,12 +475,11 @@ export const validateProfile = (text, asis) => validateDoc(text, asis, {
   sections: PROFILE_SECTIONS, ...PROFILE_LIMIT, what: '프로필',
 });
 
-/* ---------- 분석 노트·분석 요약 검증 (JSP 분석) ---------- */
-export const NOTE_SECTIONS = ['요약', 'include 구성', '서버 호출 목록', '호출 사슬', '데이터', 'TO-BE 설계안', '프로필과 다른 점·새로 알게 된 것', '미확인'];
+/* ---------- 분석 노트·분석 요약 검증 (노트 섹션은 종류마다 다르다: kinds.mjs) ---------- */
 export const NOTE_LIMIT = { minCited: 2 };
 export const SUMMARY_SECTIONS = ['대상', '새로 알게 된 것', '프로필 변경', '규칙 문서 제안', '다음 라운드 추천', '미확인·충돌'];
 export const SUMMARY_LIMIT = { minCited: 0 };
-export const validateNote = (text, asis) => validateDoc(text, asis, { sections: NOTE_SECTIONS, ...NOTE_LIMIT, what: '노트' });
+export const validateNote = (text, asis, kind = kindOf(asis)) => validateDoc(text, asis, { sections: KINDS[kind]?.noteSections ?? [], ...NOTE_LIMIT, what: '노트' });
 export const validateSummary = (text, asis) => validateDoc(text, asis, { sections: SUMMARY_SECTIONS, ...SUMMARY_LIMIT, what: '요약' });
 
 /** AS-IS의 프로필 상태 (화면 표시·작업 생성용). legacyTobe를 주면 예전 위치의 프로필을 가져온다 */
@@ -421,7 +489,7 @@ export async function readProfile(asis, legacyTobe = '') {
   const text = await fs.readFile(P.profile, 'utf8').catch(() => null);
   const meta = JSON.parse(await fs.readFile(P.meta, 'utf8').catch(() => 'null'));
   const fpExists = await fs.stat(P.fpMd).then(() => true, () => false);
-  const base = { rel: P.rel, path: P.profile, name: P.name, file: path.basename(P.profile), fpFile: path.basename(P.fpMd), meta, fingerprint: fpExists, ...(importedFrom && { importedFrom }) };
+  const base = { kind: P.kind, rel: P.rel, path: P.profile, name: P.name, file: path.basename(P.profile), fpFile: path.basename(P.fpMd), meta, fingerprint: fpExists, ...(importedFrom && { importedFrom }) };
   if (text == null) return { exists: false, ...base };
   const st = await fs.stat(P.profile);
   return {

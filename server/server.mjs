@@ -9,7 +9,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
-import { PROFILES_ROOT, citedPaths, estimateTokens, fingerprint, historyPathFor, listProfiles, migrateProfileDirs, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { PROFILES_ROOT, citedPaths, estimateTokens, fingerprint, historyPathFor, kindOf, listProfiles, migrateProfileDirs, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { KINDS, countEntries, detectKind, isKind, kindLabel } from './kinds.mjs';
 import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, saveArchive, updateDesc } from './archive.mjs';
 
 // 이 파일은 server/ 아래에 있다. .runs/·.settings.json·web/dist·scripts/ 는 프로젝트 루트 기준
@@ -362,6 +363,16 @@ const INCLUDE_RES = [
   /<jsp:include\s[^>]*?page\s*=\s*["']([^"']+)["']/gi,
   /<c:import\s[^>]*?url\s*=\s*["']([^"']+)["']/gi,
 ];
+/** 전공정: .java 마다 진입점 등록문(라우트·매핑·EventBus 수신) 수. 0 이면 진입점이 아닌 내부 클래스(서비스·DAO·DTO…) */
+async function markEntries(root, files) {
+  for (const f of files) {
+    if (f.size > 1024 * 1024) continue;
+    const text = await fs.readFile(path.join(root, f.rel), 'utf8').catch(() => '');
+    const n = countEntries(text);
+    if (n) f.entries = n;
+  }
+}
+
 async function markFragments(root, files) {
   const byRel = new Map(files.map(f => [f.rel, f]));
   const resolve = (from, target) => {
@@ -405,6 +416,8 @@ const RULE_EXTS = new Set(['.md', '.mdc', '.markdown', '.txt', '.rst', '.adoc', 
 const RULE_NAMES = new Set(['.cursorrules', '.windsurfrules', '.editorconfig', '.clinerules']);
 const RULE_MAX_FILE = 256 * 1024, RULE_MAX_TOTAL = 1024 * 1024, RULE_MAX_FILES = 200;
 const PROJECT_RULES = path.join(DIR, 'docs', 'migration', 'rules');
+/** 이 프로젝트의 규칙: 공통 + 그 종류 폴더만 (전공정·후공정 규칙은 섞지 않는다) */
+const projectRuleSources = kind => ['공통', KINDS[kind].dir].map(d => ({ kind: 'path', path: path.join(PROJECT_RULES, d), label: `docs/migration/rules/${d}` }));
 const isRuleFile = name => RULE_NAMES.has(name) || RULE_EXTS.has(path.extname(name).toLowerCase());
 
 /** 규칙 경로 하나를 살펴본다: 파일이면 그 파일, 폴더면 안의 글 파일 목록 */
@@ -466,10 +479,10 @@ async function resolveRuleSources(sources) {
 // 프로필(승인된 것)은 콘솔 .profiles/<AS-IS 폴더 이름>/<이름>-profile.md, 이전 프로필은 그 옆 profile-history/ 에 시각을 붙여 쌓는다
 const LEARN_MAX_FILES = 10;
 const LEARN_TOOLS = 'Read,Glob,Grep,Write';
-/** 분석 결과 폴더: 콘솔 .profiles/<AS-IS별>/ (screens/<JSP>/note-rN.md, rounds/rN/, 프로필과 같은 곳) */
+/** 분석 결과 폴더: 콘솔 .profiles/<종류>/<AS-IS별>/ (노트는 후공정 screens/<JSP>/, 전공정 notes/<소스>/ 아래 note-rN.md, rounds/rN/, 프로필과 같은 곳) */
 const analysisPaths = asis => {
-  const root = profilePaths(asis).dir;
-  return { root, screens: path.join(root, 'screens'), rounds: path.join(root, 'rounds') };
+  const P = profilePaths(asis);
+  return { root: P.dir, screens: path.join(P.dir, KINDS[P.kind].notesDir), rounds: path.join(P.dir, 'rounds') };
 };
 /** 잠깐 썼던 위치 AS-IS/.harness/ — moveAnalysis 가 콘솔로 옮긴다 */
 const asisHarness = asis => path.join(path.resolve(asis), '.harness');
@@ -874,7 +887,7 @@ async function runTask(job, t) {
       // 1) 코드로 지문 추출 → 2) LLM이 프로필 작성 → 3) 코드로 검증
       await fs.mkdir(P.dir, { recursive: true });
       logLine(job, t, 'sys', `지문 추출: ${c.asis}`);
-      const fp = await fingerprint(c.asis, msg => logLine(job, t, 'sys', `지문: ${msg}`), { focus: c.scanDirs });
+      const fp = await fingerprint(c.asis, msg => logLine(job, t, 'sys', `지문: ${msg}`), { focus: c.scanDirs, kind: c.asisKind });
       await fs.writeFile(P.fpJson, JSON.stringify(fp.json, null, 2));
       await fs.writeFile(P.fpMd, fp.md);
       logLine(job, t, 'sys', `지문 저장: ${path.dirname(P.rel)}/${path.basename(P.fpMd)} (${fp.md.length}자)`);
@@ -1032,7 +1045,7 @@ async function archiveView(asis) {
 async function prepareLearnTask(job, t, vars) {
   const c = job.config, r = job.round, F = roundFiles(c.asis, r.id);
   Object.assign(vars, { notePath: '', notes: '', proposedPath: '', summaryPath: '', profilePath: '' });
-  logLine(job, t, 'sys', `JSP 분석 ${r.id} · ${t.role === 'merge' ? '종합' : 'JSP별 분석'}`);
+  logLine(job, t, 'sys', `${kindLabel(c.asisKind)} 파일 분석 ${r.id} · ${t.role === 'merge' ? '종합' : '파일별 분석'}`);
   if (t.role === 'file') {
     const notePath = notePathOf(c.asis, t.file, r.id);
     await fs.mkdir(path.dirname(notePath), { recursive: true });
@@ -1099,7 +1112,7 @@ async function checkProfile(job, t) {
   logLine(job, t, 'sys', `프로필 검증: ${v.chars}자 · 근거 경로 ${v.found}/${v.cited}개 확인`);
   v.errors.forEach(e => logLine(job, t, 'err', `✗ ${e}`));
   v.warnings.forEach(w => logLine(job, t, 'sys', `⚠ ${w}`));
-  if (v.ok) logLine(job, t, 'sys', `✔ 프로필 통과 — 이후 JSP 분석마다 자동으로 포함됩니다 (${P.rel})`);
+  if (v.ok) logLine(job, t, 'sys', `✔ 프로필 통과 — 이후 파일 분석마다 자동으로 포함됩니다 (${P.rel})`);
   await fs.writeFile(P.meta, JSON.stringify({ asis: c.asis, createdAt: Date.now(), jobId: job.id, llm: c.llm, validation: v }, null, 2));
   return v.ok ? 0 : 1;
 }
@@ -1145,8 +1158,10 @@ async function createJob(body) {
   if (analyze) c.concurrency = 1;
   // JSP 분석: 프롬프트는 파일별·종합 두 개
   if (learn) Object.assign(c, { prompt: String(body.filePrompt || ''), mergePrompt: String(body.mergePrompt || ''), mergeOnly: !!body.roundId });
-  if (learn ? (!c.mergeOnly && !c.prompt.trim()) || !c.mergePrompt.trim() : !c.prompt.trim()) throw new Error(analyze ? '분석 프롬프트가 비어 있습니다' : 'JSP 분석 프롬프트(파일별·종합)가 비어 있습니다');
+  if (learn ? (!c.mergeOnly && !c.prompt.trim()) || !c.mergePrompt.trim() : !c.prompt.trim()) throw new Error(analyze ? '분석 프롬프트가 비어 있습니다' : '파일 분석 프롬프트(파일별·종합)가 비어 있습니다');
   if (!body.asis || !(await fs.stat(c.asis).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
+  // 프로젝트 종류(전공정·후공정): 화면이 보낸 값, 없으면 열 때 기록한 값. 결과 폴더·규칙·노트 형식이 이것으로 정해진다
+  c.asisKind = await registerAsis(c.asis, body.asisKind);
   if (c.tobe === c.asis) throw new Error('TO-BE는 AS-IS와 달라야 합니다');
   c.scanDirs = await resolveScanDirs(c.asis, body.scanDirs);
   tokenize(c.command);
@@ -1159,13 +1174,12 @@ async function createJob(body) {
     files = [];
   } else {
     if (!files.length) throw new Error('대상 파일을 선택하세요');
-    if (learn && files.length > LEARN_MAX_FILES) throw new Error(`JSP 분석은 한 번에 ${LEARN_MAX_FILES}개까지 고를 수 있습니다 (권장 5개 이하, 지금 ${files.length}개)`);
+    if (learn && files.length > LEARN_MAX_FILES) throw new Error(`파일 분석은 한 번에 ${LEARN_MAX_FILES}개까지 고를 수 있습니다 (권장 5개 이하, 지금 ${files.length}개)`);
   }
   if (!analyze) files.forEach(f => inside(c.asis, f));
   // 결과 파일 탭이 보는 폴더: 콘솔의 AS-IS별 폴더
   c.outDir = analysisPaths(c.asis).root;
   if (learn) { await migrateOldLayout(c.tobe); await moveAnalysis(c.asis, c.tobe); }
-  await registerAsis(c.asis); // .profiles/index.json 에 AS-IS → 폴더 기록
   await fs.mkdir(c.outDir, { recursive: true });
   // 프로필도 env처럼 작업 생성 시점 내용으로 고정. 본문은 크니 jobMeta(config)에는 요약만
   let profileText = '';
@@ -1181,7 +1195,7 @@ async function createJob(body) {
   }
   // 규칙 파일도 작업 생성 시점 내용으로 고정. 본문은 크니 config에는 요약만
   // 이 프로젝트의 규칙 폴더는 항상 맨 앞에. AS-IS·TO-BE는 대상일 뿐 규칙을 두는 곳이 아니다
-  const rf = await resolveRuleSources([{ kind: 'path', path: PROJECT_RULES, label: 'docs/migration/rules' }]);
+  const rf = await resolveRuleSources(projectRuleSources(c.asisKind));
   Object.assign(c, { ruleFiles: rf.summary, ruleChars: rf.chars, ruleSkipped: rf.skipped });
   const llmInfo = await detectClaudeLlm(runCwd(c));
   c.llm = llmInfo.summary; // 기록용 (Claude Code 프리셋 기준)
@@ -1366,6 +1380,13 @@ async function route(req, res, url) {
     const start = init && (await fs.stat(path.resolve(init)).catch(() => null))?.isDirectory() ? path.resolve(init) : '';
     return { path: await pickFolder(start) };
   }
+  // 프로젝트 종류 판별: 기록된 종류가 있으면 그것, 없으면 파일로 추정 (사람이 프로젝트 팝업에서 고친다)
+  if (req.method === 'GET' && url.pathname === '/api/kind') {
+    const root = path.resolve(String(url.searchParams.get('asis') || ''));
+    if (!url.searchParams.get('asis') || !(await fs.stat(root).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
+    const d = await detectKind(root), saved = kindOf(root);
+    return { kind: saved || d.kind, saved: !!saved, detected: d.kind, evidence: d.evidence };
+  }
   if (req.method === 'POST' && url.pathname === '/api/scan') {
     const b = await readBody(req);
     const root = path.resolve(String(b.asis || ''));
@@ -1373,17 +1394,14 @@ async function route(req, res, url) {
     const parseExts = v => String(v).split(',').map(s => s.trim().toLowerCase()).filter(Boolean).map(s => s.startsWith('.') ? s : '.' + s);
     const include = new Set((Array.isArray(b.includeDirs) ? b.includeDirs : []).map(d => path.resolve(root, String(d))));
     const scanDirs = await resolveScanDirs(root, b.scanDirs, { strict: true });
-    // 확장자를 비우면 자동: 화면 파일(.jsp)이 있으면 그것, 없으면(백엔드 프로젝트) .java
+    // 종류를 기록하고(안 주면 기록된 것), 확장자는 종류가 정한다: 후공정 .jsp, 전공정 .java. 설정에서 직접 적었으면 그것
+    const kind = await registerAsis(root, isKind(b.kind) ? b.kind : undefined);
     const auto = !String(b.exts || '').trim();
-    let exts = auto ? ['.jsp'] : parseExts(b.exts), out;
-    for (const tryExts of auto ? [['.jsp'], ['.java']] : [exts]) {
-      exts = tryExts;
-      out = await walk(root, { exts, include, dirs: scanDirs.map(d => path.join(root, d)) });
-      if (out.files.length) break;
-    }
-    const { skipped, ...w } = out;
-    if (exts.includes('.jsp')) await markFragments(root, w.files);
-    return { root, ...w, exts: exts.join(','), autoExts: auto, scanDirs, skippedDirs: await countSkipped(root, skipped, exts), includedDirs: [...include].map(d => posix(path.relative(root, d))) };
+    const exts = auto ? KINDS[kind].exts : parseExts(b.exts);
+    const { skipped, ...w } = await walk(root, { exts, include, dirs: scanDirs.map(d => path.join(root, d)) });
+    if (kind === 'post') await markFragments(root, w.files);
+    else await markEntries(root, w.files);
+    return { root, kind, ...w, exts: exts.join(','), autoExts: auto, scanDirs, skippedDirs: await countSkipped(root, skipped, exts), includedDirs: [...include].map(d => posix(path.relative(root, d))) };
   }
   if (req.method === 'GET' && url.pathname === '/api/settings') return settings;
   if (req.method === 'PUT' && url.pathname === '/api/settings') {
@@ -1415,7 +1433,7 @@ async function route(req, res, url) {
     if (!asis) throw new Error('AS-IS 경로를 입력하세요');
     return readProfile(path.resolve(asis), tobe ? path.resolve(tobe) : '');
   }
-  if (req.method === 'GET' && url.pathname === '/api/profiles') return listProfiles();
+  if (req.method === 'GET' && url.pathname === '/api/profiles') return listProfiles(url.searchParams.get('kind') || undefined);
   if (req.method === 'POST' && url.pathname === '/api/profile/restore') {
     const b = await readBody(req);
     if (!b.asis) throw new Error('AS-IS 경로를 입력하세요');

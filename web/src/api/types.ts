@@ -92,6 +92,13 @@ export interface JobSummary {
   count: number;
 }
 
+/** AS-IS 종류 — 둘뿐이고 섞이지 않는다. pre = 전공정(Vert.x, 레포 하나 = 프로젝트 하나), post = 후공정(JSP) */
+export type AsisKind = 'pre' | 'post';
+export const KIND_LABEL: Record<AsisKind, string> = { pre: '전공정', post: '후공정' };
+export const KIND_TECH: Record<AsisKind, string> = { pre: 'Vert.x', post: 'JSP' };
+/** 분석 노트 폴더 (.profiles/<종류>/<이름>/ 아래) */
+export const KIND_NOTES_DIR: Record<AsisKind, string> = { pre: 'notes', post: 'screens' };
+
 export interface FileEntry {
   rel: string;
   size: number;
@@ -100,6 +107,8 @@ export interface FileEntry {
   /** 이 파일을 include 하는 JSP (앞 5개). 있으면 화면이 아니라 조각으로 본다 */
   includedBy?: string[];
   includedCount?: number;
+  /** 전공정: 이 소스의 진입점 등록문 수(라우트·EventBus 수신). 없으면 내부 클래스 */
+  entries?: number;
 }
 
 export interface WalkResult {
@@ -111,11 +120,13 @@ export interface WalkResult {
 
 export interface ScanResult extends WalkResult {
   root: string;
+  /** 이 AS-IS의 종류 (서버가 기록한 것) */
+  kind: AsisKind;
   /** 이름(build·out·bin…) 때문에 건너뛴 폴더 중 대상 확장자 파일이 있는 곳 */
   skippedDirs?: { rel: string; count: number }[];
   /** 이번 스캔의 대상 폴더 (비었으면 AS-IS 전체) */
   scanDirs?: string[];
-  /** 실제로 쓴 확장자 (자동이면 .jsp 또는 .java) */
+  /** 실제로 쓴 확장자 (자동이면 종류대로: 후공정 .jsp, 전공정 .java) */
   exts?: string;
   /** 확장자를 비워 자동으로 정했는지 */
   autoExts?: boolean;
@@ -207,6 +218,8 @@ export interface ClaudeTestResult {
 /** 작업 입력 공통. TO-BE는 비워도 된다(분석이 읽기만 하는 참고) */
 interface JobInputBase {
   asis: string;
+  /** 프로젝트 종류 — 결과 폴더·규칙·노트 형식이 이것으로 정해진다 */
+  asisKind: AsisKind;
   tobe: string;
   command: string;
   stdin: boolean;
@@ -233,6 +246,7 @@ export interface ProfileValidation {
 
 /** 콘솔 .profiles/<AS-IS 폴더 이름>/<이름>-profile.md 상태 (AS-IS 폴더 이름으로 찾음) */
 export interface ProfileInfo {
+  kind: AsisKind;
   exists: boolean;
   rel: string;
   path: string;
@@ -457,6 +471,7 @@ export interface ArchiveView {
 /** 프로필 목록 (.profiles/ 아래 프로젝트마다) — 경로는 root 'profiles' 기준 */
 export interface ProfileFile { path: string; file: string; mtime: number; size: number }
 export interface ProfileListItem {
+  kind: AsisKind;
   name: string;
   /** 이 이름으로 열었던 AS-IS 경로들 (최근 것부터) */
   paths: string[];
@@ -465,4 +480,13 @@ export interface ProfileListItem {
   history: ProfileFile[];
   /** 파일별 분석 노트가 있는지 */
   notes: boolean;
+}
+
+/** 프로젝트 팝업: 기록된 종류(있으면) 또는 파일로 추정한 종류 */
+export interface KindGuess {
+  kind: AsisKind | null;
+  /** 예전에 이 경로를 이 종류로 연 적이 있음 */
+  saved: boolean;
+  detected: AsisKind | null;
+  evidence: string;
 }

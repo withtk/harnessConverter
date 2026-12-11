@@ -41,6 +41,11 @@ export const FileRow = memo(function FileRow({ file, checked, onToggle, focused,
               조각
             </Badge>
           )}
+          {!!file.entries && (
+            <Badge size="xs" variant="light" color="teal" tt="none" title={`진입점 — 라우트·EventBus 수신 등록문 ${file.entries}개`}>
+              진입점 {file.entries}
+            </Badge>
+          )}
           {analyzed && <Badge size="xs" variant="light" color="violet" tt="none">분석 {analyzed.toUpperCase()}</Badge>}
           <span>{formatKB(file.size)}</span>
         </Group>

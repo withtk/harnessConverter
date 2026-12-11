@@ -4,7 +4,7 @@ import type {
   DocContent, DocRef, LearnInput, LearnRound, LearnStatus, MergeInput, RoundDetail,
   HelpAnswer, HelpAskInput,
   ClaudeLlmInfo, ClaudeTestResult, EstimateResult, JobKind, ConsoleSettings, AnalyzeInput, DirListing, FileContent,
-  JobMeta, JobSummary, LogEntry, ProfileInfo, ProfileListItem, ScanResult, WalkResult,
+  AsisKind, JobMeta, JobSummary, KindGuess, LogEntry, ProfileInfo, ProfileListItem, ScanResult, WalkResult,
 } from './types';
 
 const job = (id: string) => `/api/jobs/${encodeURIComponent(id)}`;
@@ -15,8 +15,11 @@ export const harnessApi = {
   listDirs: (path: string, withFiles = false) => request<DirListing>(`/api/fs?path=${q(path)}${withFiles ? '&files=1' : ''}`),
   /** OS 기본 폴더 선택 창 (서버 컴퓨터에 뜬다). 취소하면 path: null */
   pickFolder: (init: string) => request<{ path: string | null }>('/api/fs/pick', { init }),
-  scan: (asis: string, exts: string, scanDirs: string, includeDirs: string[] = []) =>
-    request<ScanResult>('/api/scan', { asis, exts, scanDirs, includeDirs }),
+  /** 종류를 주면 그 종류로 기록하고 스캔한다(확장자도 종류대로). 안 주면 기록된 종류 */
+  scan: (asis: string, kind: AsisKind | '', exts: string, scanDirs: string, includeDirs: string[] = []) =>
+    request<ScanResult>('/api/scan', { asis, ...(kind && { kind }), exts, scanDirs, includeDirs }),
+  /** 프로젝트 팝업: 이 경로의 종류(기록된 것 또는 파일로 추정) */
+  kind: (asis: string) => request<KindGuess>(`/api/kind?asis=${q(asis)}`),
 
   getSettings: () => request<ConsoleSettings>('/api/settings'),
   saveSettings: (s: Partial<ConsoleSettings>) => request<ConsoleSettings>('/api/settings', s, 'PUT'),
@@ -32,8 +35,8 @@ export const harnessApi = {
   /** AS-IS 분석: 지문 추출 → 하네스가 프로필 작성 → 서버가 검증 */
   analyze: (input: AnalyzeInput) => request<JobMeta>('/api/analyze', input),
   profile: (asis: string, tobe: string) => request<ProfileInfo>(`/api/profile?asis=${q(asis)}&tobe=${q(tobe)}`),
-  /** .profiles/ 아래 프로젝트(AS-IS 폴더 이름)별 프로필·이력 */
-  profiles: () => request<ProfileListItem[]>('/api/profiles'),
+  /** .profiles/<종류>/ 아래 프로젝트(AS-IS 폴더 이름)별 프로필·이력. kind 를 주면 그 종류만 */
+  profiles: (kind?: AsisKind) => request<ProfileListItem[]>(`/api/profiles${kind ? `?kind=${kind}` : ''}`),
   /** 쌓인 이력 하나를 지금 프로필로 불러온다 (지금 것은 이력에 쌓임) */
   restoreProfile: (asis: string, file: string) => request<ProfileInfo>('/api/profile/restore', { asis, file }),
   fingerprint: (asis: string) => request<{ content: string }>(`/api/profile/fingerprint?asis=${q(asis)}`).then(r => r.content),

@@ -88,7 +88,7 @@ function PlanBody({ plan }: { plan: RunPlan }) {
           <div className={classes.tobe}>
             <Text size="xs" fw={700} c="dimmed">분석 결과 폴더 (이 콘솔 안, AS-IS별)</Text>
             <Text className={classes.tobePath}>{learnDir || '.profiles/<AS-IS 폴더 이름>'}</Text>
-            <Text size="xs" c="dimmed">파일마다 screens/&lt;파일 경로&gt;/note-rN.md, 실행 기록은 rounds/. AS-IS·TO-BE에는 쓰지 않습니다</Text>
+            <Text size="xs" c="dimmed">파일마다 {useConfigStore.getState().cfg.kind === 'pre' ? 'notes' : 'screens'}/&lt;파일 경로&gt;/note-rN.md, 실행 기록은 rounds/. AS-IS·TO-BE에는 쓰지 않습니다</Text>
           </div>
         )}
       </section>

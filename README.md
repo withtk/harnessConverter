@@ -71,13 +71,30 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 
 입력 컴포넌트는 모두 `value` / `onChange(값)` 형태라 `useConfigField('asis')`처럼 펼쳐 쓴다.
 
+## AS-IS 종류: 전공정 · 후공정
+
+분석할 AS-IS는 두 종류뿐이고 서로 섞이지 않는다. 프로젝트를 열 때 종류를 고른다(예전에 연 경로면 기록된 종류, 처음이면 파일로 추정한 종류가 채워짐).
+
+| | 전공정 | 후공정 |
+|---|---|---|
+| 기술 | Vert.x 백엔드 | JSP 화면 웹 |
+| 레포 | 여러 개. **레포 하나 = 프로젝트 하나**(프로필도 레포마다) | 하나 |
+| 목록에 올리는 파일 | `.java`. 라우트·매핑 어노테이션·EventBus `consumer` 등록문이 있으면 "진입점 n" 배지, 없으면 "내부"(미분석 목록에서 뺌) | `.jsp`. 다른 JSP가 include 하면 "조각"(미분석 목록에서 뺌) |
+| 노트 섹션 | 1~9: 요약·진입점·요청·응답 계약·호출 사슬·비동기·스레드·데이터·트랜잭션·TO-BE 설계안·프로필과 다른 점·미확인 | 1~8: 요약·include 구성·서버 호출 목록·호출 사슬·데이터·TO-BE 설계안·프로필과 다른 점·미확인 |
+| 프롬프트 | `docs/migration/prompts/전공정/` | `docs/migration/prompts/후공정/` |
+| 규칙 | `docs/migration/rules/공통/` + `rules/전공정/` | `docs/migration/rules/공통/` + `rules/후공정/` |
+| 결과 폴더 | `.profiles/전공정/<레포 폴더 이름>/` (노트는 `notes/`) | `.profiles/후공정/<폴더 이름>/` (노트는 `screens/`) |
+
+설정의 프롬프트 템플릿·컨텍스트·덧붙일 규칙도 종류마다 따로 저장한다. 프로필 팝업의 "다른 프로젝트" 목록에는 같은 종류만 나온다.
+종류 구분 전에 쌓인 `.profiles/<이름>/` 은 서버가 시작할 때 한 번 `.profiles/<종류>/<이름>/` 으로 옮긴다(기록된 AS-IS 경로를 판별하거나, 남은 지문·프로필로 정함).
+
 ## 화면
 
-이 콘솔이 하는 일은 분석뿐이다: **전체 구조 분석 → JSP 분석(라운드) → 프로필 개정안 승인**을 반복한다. 위에서 아래로 분석 도구 줄 → 왼쪽 JSP 목록 / 오른쪽 상세가 있다.
+이 콘솔이 하는 일은 분석뿐이다: **전체 구조 분석 → 파일 분석(라운드) → 프로필 개정안 승인**을 반복한다. 위에서 아래로 분석 도구 줄 → 왼쪽 파일 목록 / 오른쪽 상세가 있다.
 
 | 영역 | 내용 |
 |---|---|
-| 헤더 | 프로젝트 이름(`legacy (apx3) → new-shop`, 누르면 프로젝트 팝업), 실행 중이면 지금 하는 일(`woList.jsp · Read …`)과 진행 배지(누르면 실행 로그), 토큰 배지(Claude Code stream-json 출력에서 읽은 이번·지난 작업 토큰, 툴팁에 입력·캐시·출력·비용), LLM 배지(실제 호출 결과 색), 설명서, 설정 |
+| 헤더 | 프로젝트 이름(`[후공정] legacy (apx3) → new-shop`, 누르면 프로젝트 팝업. 팝업에서 AS-IS·종류·분석할 폴더·TO-BE를 고름), 실행 중이면 지금 하는 일(`woList.jsp · Read …`)과 진행 배지(누르면 실행 로그), 토큰 배지(Claude Code stream-json 출력에서 읽은 이번·지난 작업 토큰, 툴팁에 입력·캐시·출력·비용), LLM 배지(실제 호출 결과 색), 설명서, 설정 |
 | 프로젝트 팝업 | AS-IS(읽기만), 그중 분석할 폴더(선택), TO-BE(참고용, 읽기만 — 비워도 됨). 경로가 비어 있으면 처음에 저절로 뜨고, 저장된 경로로 스캔이 안 되면 까닭을 보여 주며 다시 뜬다. **열기**를 누르면 스캔하고, 스캔이 되면 닫힌다. AS-IS·TO-BE 칸 아래 **최근**에 예전에 열었던 경로(스캔된 것만, 칸마다 최근 8개, 이 브라우저 localStorage `jspharness.recentPaths`)가 보여 눌러서 바로 고른다. × 는 목록에서만 뺀다 |
 | 분석 도구 줄 | 전체 구조 상태 · **전체 구조 분석**(다시 분석) · 프로필 보기 · `JSP 분석됨 x / N`(N은 조각을 뺀 화면 JSP 수) · **분석 기록**(승인 대기 수). 오른쪽: 완료 목록, 아카이브, 결과 파일, 실행 로그(작업이 있을 때) |
 | 왼쪽 JSP 목록 | 필터 미분석(기본) / 분석됨 / 전체 / 조각. 체크한 것을 아래 **분석 실행**으로 실행 |
@@ -86,7 +103,7 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 | 실시간 로그 | 실행 중일 때 분석 도구 줄 아래에 지금 태스크의 마지막 4줄(로그 창에서 보고 있는 태스크, 없으면 첫 실행 중 태스크). 접기 상태는 브라우저에 기억, "전체 로그"로 실행 로그 창 |
 | 분석 기록 · 완료 목록 · 아카이브 · 결과 파일 | 가끔 보는 화면이라 누를 때 큰 팝업으로. 완료 목록은 분석 노트가 있는 JSP(최근 라운드 순, 누르면 그 파일, "노트"로 노트) |
 
-**실행 팝업** — 실행 직전에 대상·설정·출력 위치(콘솔 `.profiles/<AS-IS 폴더 이름>/`)·예상 시간을 보여 준다:
+**실행 팝업** — 실행 직전에 대상·설정·출력 위치(콘솔 `.profiles/<종류>/<AS-IS 폴더 이름>/`)·예상 시간을 보여 준다:
 
 | 실행 | 팝업 |
 |---|---|
@@ -104,15 +121,15 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 | 설정 (⚙) | 항목 |
 |---|---|
 | LLM (Claude Code) | Claude Code가 쓰는 LLM(읽기 전용)과 값의 출처, 실제 호출 테스트 |
-| 컨텍스트·규칙 | 기본 컨텍스트(프로젝트 배경 → `{{context}}`, 예시는 `docs/migration/context.md`), 공통 규칙(API 설계안에 덧붙일 규칙 → `{{rules}}`), 실행마다 전체 구조 프로필 포함. 규칙 문서는 이 프로젝트의 `docs/migration/rules/`에 두고, 실행할 때마다 서버가 다시 읽어 공통 규칙 뒤에 파일별 제목을 달아 `{{rules}}`에 넣는다(글 파일만, 파일당 256KB·전체 1MB). AS-IS·TO-BE는 대상 폴더일 뿐 규칙을 두는 곳이 아니다 |
+| 컨텍스트·규칙 | 기본 컨텍스트(프로젝트 배경 → `{{context}}`, 예시는 `docs/migration/context.md`), 공통 규칙(API 설계안에 덧붙일 규칙 → `{{rules}}`), 실행마다 전체 구조 프로필 포함. 규칙 문서는 이 프로젝트의 `docs/migration/rules/공통/`과 종류 폴더(`전공정/`·`후공정/`)에 두고, 실행할 때마다 서버가 그 종류 것만 다시 읽어 공통 규칙 뒤에 파일별 제목을 달아 `{{rules}}`에 넣는다(글 파일만, 파일당 256KB·전체 1MB). AS-IS·TO-BE는 대상 폴더일 뿐 규칙을 두는 곳이 아니다 |
 | 하네스 실행 | 프리셋, 명령 템플릿, stdin, 동시 실행, 제한 시간, 화면 파일 확장자(기본 `.jsp`), 추가 환경변수 |
-| 프롬프트 템플릿 | 전체 구조 분석(기본 = `docs/migration/prompts/analyze.md`), JSP 분석 — 파일별(기본 = `learn-file.md`), JSP 분석 — 종합(기본 = `learn-merge.md`) |
+| 프롬프트 템플릿 | 전공정·후공정 탭. 전체 구조 분석(기본 = `docs/migration/prompts/<종류>/analyze.md`), 파일별 분석(기본 = `learn-file.md`), 종합(기본 = `learn-merge.md`). 기본값은 화면 빌드 때 이 md 파일을 그대로 읽어 넣는다 |
 
 ## LLM (Claude Code 설정을 그대로 사용)
 
 콘솔은 LLM 관련 환경변수를 넣지 않는다. Claude Code가 평소처럼 자기 설정을 읽고, 콘솔은 그 결과를 보여 주기만 한다.
 
-- 읽는 곳: 서버 실행 환경변수 → 콘솔 추가 환경변수 → `~/.claude/settings.json` → 실행 위치의 `.claude/settings.json` → `.claude/settings.local.json` → 관리형 설정. 뒤가 앞을 덮어씀(settings의 `env`). 분석은 콘솔 `.profiles/<AS-IS 폴더 이름>/`에서 실행하므로 보통 `~/.claude/settings.json`이나 콘솔 추가 환경변수에 넣는다
+- 읽는 곳: 서버 실행 환경변수 → 콘솔 추가 환경변수 → `~/.claude/settings.json` → 실행 위치의 `.claude/settings.json` → `.claude/settings.local.json` → 관리형 설정. 뒤가 앞을 덮어씀(settings의 `env`). 분석은 콘솔 `.profiles/<종류>/<AS-IS 폴더 이름>/`에서 실행하므로 보통 `~/.claude/settings.json`이나 콘솔 추가 환경변수에 넣는다
 - 모델: `ANTHROPIC_MODEL`이 settings의 `model`보다 우선
 - 화면: 헤더 LLM 배지에 요약(실제 호출 결과 색), ⚙ 설정 › LLM (Claude Code)에 값별 출처. 토큰·키 값은 보여 주지 않음
 - 실제 호출 테스트: `claude -p`를 한 번 돌려 실제로 붙은 모델과 응답 확인
@@ -140,10 +157,10 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 
 레거시 프레임워크를 미리 몰라도 된다. 이름 있는 프레임워크든 사내 프레임워크든 같은 방식으로 분석한다.
 
-프로필은 AS-IS를 설명하는 문서라 **AS-IS 최상위 폴더 이름별로 콘솔 폴더에 저장**한다: `.profiles/<AS-IS 폴더 이름>/` (git 제외). TO-BE를 바꾸거나 비워도 같은 프로필이 들어간다. AS-IS는 읽기 전용이라 그 안에는 쓰지 않는다.
+프로필은 AS-IS를 설명하는 문서라 **AS-IS 최상위 폴더 이름별로 콘솔 폴더에 저장**한다: `.profiles/<종류>/<AS-IS 폴더 이름>/` (git 제외). TO-BE를 바꾸거나 비워도 같은 프로필이 들어간다. AS-IS는 읽기 전용이라 그 안에는 쓰지 않는다.
 
 1. **지문 (코드, `server/analyze.mjs`)**: import 상위 패키지, 상속·구현, 반복되는 public 메서드 시그니처, XML 루트·DOCTYPE, web.xml, 화면 URL 확장자, 화면 JS에서 자주 부르는 함수, jar·빌드 의존성을 세고 샘플 JSP를 고른다 → `.profiles/…/fingerprint.md`
-2. **프로필 (하네스)**: 분석 프롬프트(`{{fingerprint}}` `{{profilePath}}`)로 같은 실행 명령을 1회 실행 → `.profiles/<이름>/<이름>-profile.md` (섹션 1~7 고정). 하네스는 그 프로필 폴더에서 실행되고 AS-IS는 `--add-dir {{asis}}`로 읽는다. TO-BE는 필요 없다
+2. **프로필 (하네스)**: 분석 프롬프트(`{{fingerprint}}` `{{profilePath}}`)로 같은 실행 명령을 1회 실행 → `.profiles/<종류>/<이름>/<이름>-profile.md` (섹션 1~7 고정). 하네스는 그 프로필 폴더에서 실행되고 AS-IS는 `--add-dir {{asis}}`로 읽는다. TO-BE는 필요 없다
 3. **검증 (코드)**: 섹션 제목, 백틱으로 감싼 파일 경로 중 AS-IS에 실제로 있는 것 3개 이상(길이로는 실패시키지 않음, 글자 수·대략의 토큰 수만 표시). 실패하면 "검증 실패"
 4. **주입 (코드)**: JSP 분석 작업을 만들 때 프로필을 읽어 고정하고, 모든 태스크의 `{{context}}`에 붙인다. 템플릿에 `{{profile}}`을 쓰면 그 자리에만 넣는다. 스킬처럼 모델이 골라 읽지 않아도 항상 들어간다
 
@@ -162,21 +179,21 @@ JSP 하나를 include·서버 호출·SQL/RFC까지 끝까지 따라가 **분석
 
 라운드 하나 = 작업(job, kind `learn`) 하나 = 파일별 분석 태스크 n개(role `file`) + 종합 태스크 1개(role `merge`).
 
-1. **파일별 분석** (선택 JSP마다, JSP 분석 프롬프트 — 파일별): 같은 하네스 명령, 프로필은 `{{context}}`에 자동 포함. 결과 `{{notePath}}` = `.profiles/<AS-IS 폴더 이름>/screens/<JSP 경로>/note-rN.md` 1개
+1. **파일별 분석** (선택 JSP마다, JSP 분석 프롬프트 — 파일별): 같은 하네스 명령, 프로필은 `{{context}}`에 자동 포함. 결과 `{{notePath}}` = `.profiles/<종류>/<AS-IS 폴더 이름>/screens/<JSP 경로>/note-rN.md` 1개
    - 검증: 섹션 `## 1.`~`## 8.`, AS-IS 실제 경로 2개 이상
    - 같은 JSP를 다시 분석하면 그 폴더에 `note-r<새 번호>.md`가 하나 더 생긴다. 복사본은 만들지 않고, 목록·상세·완료 목록에는 통과한 노트 중 가장 최근 라운드의 것이 보인다
 2. **종합** (마지막 1개, JSP 분석 프롬프트 — 종합): 파일별 노트가 하나라도 통과했을 때만. `{{notes}}`에 통과한 노트 경로 목록, `{{profilePath}}`는 라운드 시작 때 프로필 사본
    - 결과: 프로필 개정안(프로필과 같은 검증) + 분석 요약(섹션 `## 1.`~`## 6.`)
 3. 라운드 상태: 실행 중 → 승인 대기 → 승인됨 / 버림. 종합이 실패하면 종합 실패(노트는 남고 "종합만 다시 실행" 가능). 통과한 노트가 없으면 실패
 
-- 분석 태스크는 항상 콘솔 `.profiles/<AS-IS 폴더 이름>/`에서 실행. Claude Code 명령이면 `--allowedTools` 값을 `Read,Glob,Grep,Write`로 바꿔 실행한다(Edit·Bash 없음)
+- 분석 태스크는 항상 콘솔 `.profiles/<종류>/<AS-IS 폴더 이름>/`에서 실행. Claude Code 명령이면 `--allowedTools` 값을 `Read,Glob,Grep,Write`로 바꿔 실행한다(Edit·Bash 없음)
 - 실행 전후 AS-IS 파일을 비교해(점으로 시작하는 폴더 제외) 바뀌었으면 그 태스크는 "검증 실패"
 - 승인 대기 라운드가 있으면 다음 라운드는 개정안이 아니라 현재 프로필로 분석한다(실행 전 경고)
 
 저장 구조 — **분석 대상 파일 하나 = 폴더 하나**. 분석 결과는 모두 콘솔 분석 폴더에만 있고 복사본이 없다(서버를 다시 켜도 `rounds/*/round.json`에서 라운드 목록을 다시 읽음):
 
 ```
-콘솔/.profiles/<AS-IS 폴더 이름>/     ← 분석 결과 (AS-IS 최상위 폴더 이름으로 정해져, 같은 이름을 다시 열면 그대로 보임)
+콘솔/.profiles/<종류>/<AS-IS 폴더 이름>/     ← 분석 결과 (AS-IS 최상위 폴더 이름으로 정해져, 같은 이름을 다시 열면 그대로 보임)
   <이름>-profile.md                  ← 승인된 현재 프로필
   profile-history/r0.md r1.md …      ← 승인할 때마다 이전 프로필 (전부 보관)
   screens/<AS-IS 상대 경로>/          ← 예: screens/sd/so/soList.jsp/
@@ -227,7 +244,7 @@ AS-IS 하나에 화면이 수백 개여도 쓰는 API·SQL·RFC·공통 JS는 �
 - **아카이브 팝업**: API·RFC·SQL·JS 함수 탭, 검색, "2곳 이상에서 쓰는 것만", 쓰는 화면 수 많은 순. 항목을 펼치면 위 정보가 한 번에 보이고, API 안에서 RFC 파라미터까지 펼쳐 보인다. `파일:줄`을 누르면 AS-IS 파일, SQL·RFC·API 이름을 누르면 그 항목으로 이동
 - **LLM에 넣기**: JSP 분석(파일별) 태스크마다 **그 JSP가 부르거나 그 JSP를 보여 주는 API와 거기 걸린 SQL·RFC·공통 JS만** 마크다운으로 `{{archive}}`에 넣는다(자르지 않는다 — 이미 그 화면 것만 골랐으므로). 템플릿에 `{{archive}}`가 없으면 프롬프트 끝에 붙인다
 - **설명 (분석 종합)**: 이번 라운드 화면이 쓰는 항목 중 2곳 이상에서 쓰이고 설명이 없는 것을 종합 태스크에 주고 `rounds/rN/archive-desc.json`에 쓰게 한다(`{{archiveDescPath}}`). **승인할 때** 콘솔 `archive-desc.json`에 반영. 아카이브 팝업에서 직접 고친 설명은 LLM이 덮지 않는다
-- 저장: `.profiles/<AS-IS 폴더 이름>/archive.json`(정적 추출), `archive-desc.json`(설명)
+- 저장: `.profiles/<종류>/<AS-IS 폴더 이름>/archive.json`(정적 추출), `archive-desc.json`(설명)
 
 ## 문서 팝업
 
@@ -281,7 +298,7 @@ server.mjs (127.0.0.1:4317)                         ◀── 코드가 정한 �
  │ 프롬프트 조립: 템플릿 + {{context}}(기본 컨텍스트 + AS-IS 프로필)
  │              + {{rules}}(docs/migration/rules + 공통 규칙) + {{archive}} + {{file}} {{asis}} {{tobe}}
  │
- │ ④ spawn (+ 추가 환경변수), 실행 위치 = .profiles/<AS-IS 폴더 이름>/
+ │ ④ spawn (+ 추가 환경변수), 실행 위치 = .profiles/<종류>/<AS-IS 폴더 이름>/
  ▼
 claude -p … (하네스)                                ◀── 모델이 판단하는 영역
  │ AS-IS 읽기 → 판단 → 노트 쓰기  ⇄  LLM (Claude Code 자기 설정으로 연결)
@@ -293,7 +310,7 @@ claude -p … (하네스)                                ◀── 모델이 판
 상태: 완료 │ 실패 │ 검증 실패 │ 중지   (실패·중지만 재시도)
  │
  └─▶ ⑥ 로그·상태를 SSE로 화면에 실시간 전송
-     기록: .runs/<jobId>/job.json, t<n>.log   결과: .profiles/<AS-IS 폴더 이름>/ 아래 노트·라운드 문서
+     기록: .runs/<jobId>/job.json, t<n>.log   결과: .profiles/<종류>/<AS-IS 폴더 이름>/ 아래 노트·라운드 문서
 ```
 
 1. AS-IS 스캔(`node_modules`·`target`·`build` 등 제외) → JSP 체크 → 분석 실행
@@ -307,7 +324,8 @@ claude -p … (하네스)                                ◀── 모델이 판
 |---|---|---|
 | GET | `/api/fs` | 폴더 탐색 (Windows: 드라이브 목록, `"C:\…"` 따옴표·`C:` 처리, 정션 폴더 표시, `$Recycle.Bin` 등 시스템 폴더 숨김) |
 | POST | `/api/fs/pick` | OS 기본 폴더 선택 창 (Windows: PowerShell FolderBrowserDialog / macOS: Finder). 서버 컴퓨터에 뜸 |
-| POST | `/api/scan` | AS-IS 스캔 |
+| GET | `/api/kind?asis=` | 종류 판별: 기록된 종류 또는 파일로 추정 `{ kind, saved, detected, evidence }` |
+| POST | `/api/scan` | AS-IS 스캔 `{ asis, kind?, exts, scanDirs }` — 종류를 기록하고 그 종류의 확장자로 스캔 |
 | GET·PUT | `/api/settings` | 콘솔 추가 환경변수 |
 | GET·POST | `/api/claude/llm` `/api/claude/test` | Claude Code가 쓰는 LLM, 실제 호출 테스트 |
 | GET | `/api/jobs` | 작업 목록 (예전 코드 작성 작업 기록도 보임) |
@@ -334,4 +352,4 @@ claude -p … (하네스)                                ◀── 모델이 판
 ## 보안·기록
 
 - `127.0.0.1`에만 열림. Host·Origin 검사, 페이지에 심은 실행별 토큰 없으면 API 거부
-- 로그·작업 기록: `.runs/<jobId>/` (git 제외). 작업 목록은 서버 메모리라 재시작 시 화면에서 사라짐. 분석 라운드는 콘솔 `.profiles/<AS-IS 폴더 이름>/rounds/*/round.json`에서 다시 읽어 남는다(실행 중에 서버가 꺼진 라운드는 노트가 있으면 "종합 실패", 없으면 "실패"로 바뀜)
+- 로그·작업 기록: `.runs/<jobId>/` (git 제외). 작업 목록은 서버 메모리라 재시작 시 화면에서 사라짐. 분석 라운드는 콘솔 `.profiles/<종류>/<AS-IS 폴더 이름>/rounds/*/round.json`에서 다시 읽어 남는다(실행 중에 서버가 꺼진 라운드는 노트가 있으면 "종합 실패", 없으면 "실패"로 바뀜)

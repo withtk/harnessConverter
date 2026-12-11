@@ -5,12 +5,13 @@ import { CheckField, HelpTip, ListPanel, TextField, Toolbar } from '@/components
 import { useUiStore } from '@/app/uiStore';
 import { storage } from '@/lib/storage';
 import { toast } from '@/lib/notify';
-import type { FileEntry, LearnStatus } from '@/api/types';
+import type { AsisKind, FileEntry, LearnStatus } from '@/api/types';
 import { IconPlayerPlay } from '@/components/icons';
 import { useJobRunning } from '../job';
 import { LEARN_MAX, LEARN_RECOMMENDED, useLearnStore, useLearnSync } from '../learn/learnStore';
 import { useProfileStore } from '../profile/profileStore';
-import { filterFiles, isFragment, selectedFiles, useScanStore } from './scanStore';
+import { useConfigStore } from '../config/configStore';
+import { filterFiles, isEntry, isSecondary, selectedFiles, useScanStore } from './scanStore';
 import { FileRow } from './FileRow';
 import { FileTree } from './FileTree';
 import { allDirPaths, buildTree } from './buildFileTree';
@@ -18,19 +19,20 @@ import classes from './scan.module.css';
 
 const EMPTY = new Set<string>();
 type ViewMode = 'tree' | 'list';
-type Filter = 'todo' | 'analyzed' | 'all' | 'fragment';
+type Filter = 'todo' | 'analyzed' | 'all' | 'secondary';
 
-/** 목록 필터. 첫 번째가 할 일(기본값) */
-const FILTERS: { value: Filter; label: string }[] = [{ value: 'todo', label: '미분석' }, { value: 'analyzed', label: '분석됨' }, { value: 'all', label: '전체' }, { value: 'fragment', label: '조각' }];
+/** 목록 필터. 첫 번째가 할 일(기본값). 넷째는 종류마다: 후공정 = include 조각, 전공정 = 진입점이 아닌 내부 클래스 */
+const filtersFor = (kind: AsisKind | ''): { value: Filter; label: string }[] =>
+  [{ value: 'todo', label: '미분석' }, { value: 'analyzed', label: '분석됨' }, { value: 'all', label: '전체' }, { value: 'secondary', label: kind === 'pre' ? '내부' : '조각' }];
 const COLOR = 'violet';
 
-function matches(f: FileEntry, filter: Filter, status: LearnStatus | null) {
+function matches(f: FileEntry, filter: Filter, status: LearnStatus | null, kind: AsisKind | '', all: FileEntry[]) {
   if (filter === 'all') return true;
-  if (filter === 'fragment') return isFragment(f);
+  if (filter === 'secondary') return isSecondary(f, kind, all);
   const analyzed = !!status?.files[f.rel];
   if (filter === 'analyzed') return analyzed;
-  // 할 일 — include 조각은 그것을 쓰는 화면과 함께 읽으므로 빼고
-  return !isFragment(f) && !analyzed;
+  // 할 일 — 후공정 include 조각은 그것을 쓰는 화면과, 전공정 내부 클래스는 그것을 부르는 진입점과 함께 읽으므로 빼고
+  return !isSecondary(f, kind, all) && !analyzed;
 }
 
 /** 이름(build·out·bin…) 때문에 건너뛴 폴더에 대상 파일이 있으면 알리고, 포함해서 다시 스캔할 수 있게 */
@@ -77,16 +79,18 @@ function SkippedDirsNotice() {
 
 
 /** 실행 전 주의 사항 — 실행 팝업에 보여 준다 */
-function runWarnings(files: string[], status: LearnStatus | null, fragments: number, profileExists: boolean): string[] {
+function runWarnings(files: string[], status: LearnStatus | null, secondary: number, kind: AsisKind | '', profileExists: boolean): string[] {
   const w: string[] = [];
   if (files.length > LEARN_RECOMMENDED) w.push(`한 번에 ${LEARN_RECOMMENDED}개 이하를 권장합니다. 많으면 종합(프로필 개정안) 품질이 떨어지고 검토하기 어렵습니다.`);
   if (!profileExists) w.push('전체 구조 프로필이 없습니다. 위의 "전체 구조 분석"을 먼저 하면 더 정확합니다.');
-  if (fragments) w.push(`include 조각 ${fragments}개가 들어 있습니다. 조각은 그것을 불러 쓰는 화면과 함께 읽으므로 보통 따로 돌릴 필요가 없습니다.`);
+  if (secondary) w.push(kind === 'pre'
+    ? `진입점(라우트·EventBus 수신)이 없는 내부 소스 ${secondary}개가 들어 있습니다. 내부 소스는 그것을 부르는 진입점과 함께 읽으므로 보통 따로 돌릴 필요가 없습니다.`
+    : `include 조각 ${secondary}개가 들어 있습니다. 조각은 그것을 불러 쓰는 화면과 함께 읽으므로 보통 따로 돌릴 필요가 없습니다.`);
   if (status?.pending.length) w.push(`${status.pending.map(p => p.toUpperCase()).join(', ')}의 프로필 개정안이 승인 대기 중입니다. 승인 전이라 지금 프로필로 실행합니다.`);
   return w;
 }
 
-/** 왼쪽: JSP 목록. 행을 누르면 오른쪽에 상세, 체크한 것을 분석 */
+/** 왼쪽: 파일 목록 (후공정 JSP · 전공정 .java). 행을 누르면 오른쪽에 상세, 체크한 것을 분석 */
 export function FilesPanel() {
   useLearnSync();
   const { result, checked, filter, setFilter, setChecked, focus, setFocus } = useScanStore();
@@ -95,13 +99,15 @@ export function FilesPanel() {
   const status = useLearnStore(s => s.status);
   const starting = useLearnStore(s => s.starting);
   const openProject = useUiStore(s => s.openProject);
+  const kind = useConfigStore(s => s.cfg.kind);
   const [badge, setBadge] = useState<Filter>('todo');
   const [view, setViewState] = useState<ViewMode>(() => (storage.get<string>('fileView', 'tree') === 'list' ? 'list' : 'tree'));
   const setView = (v: ViewMode) => { storage.set('fileView', v); setViewState(v); };
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const color = COLOR;
 
-  const visible = byPath.filter(f => matches(f, badge, status));
+  const all = result?.files ?? [];
+  const visible = byPath.filter(f => matches(f, badge, status, kind, all));
   const visibleChecked = visible.filter(f => checked.has(f.rel)).length;
   const tree = useMemo(() => buildTree(visible), [visible]);
   // 경로 필터를 쓰는 중이면 찾은 것이 다 보이게 모두 펼친다
@@ -131,14 +137,15 @@ export function FilesPanel() {
 
   const run = () => startAnalysis(files);
 
-  const fragmentCount = result?.files.filter(isFragment).length ?? 0;
+  const secondaryCount = all.filter(f => isSecondary(f, kind, all)).length;
+  const entryCount = kind === 'pre' ? all.filter(isEntry).length : 0;
 
   return (
     <>
       <SkippedDirsNotice />
       <Toolbar wrap="nowrap">
         <Group gap={4} wrap="nowrap">
-          <SegmentedControl size="xs" value={badge} onChange={v => setBadge(v as Filter)} data={FILTERS} aria-label="목록 필터" />
+          <SegmentedControl size="xs" value={badge} onChange={v => setBadge(v as Filter)} data={filtersFor(kind)} aria-label="목록 필터" />
           <HelpTip help="fileFilter" />
         </Group>
         <TextField mono flex={1} miw={120} placeholder="경로 필터 (예: board/)" value={filter} onChange={setFilter} />
@@ -168,7 +175,7 @@ export function FilesPanel() {
           </Group>
         </Group>
         <Text size="xs" c="dimmed">
-          {result ? `보이는 ${visible.length} · 전체 ${result.files.length}개${result.exts ? ` (${result.exts})` : ''}${fragmentCount ? ` (조각 ${fragmentCount})` : ''}` : ''}
+          {result ? `보이는 ${visible.length} · 전체 ${result.files.length}개${result.exts ? ` (${result.exts})` : ''}${kind === 'pre' ? ` (진입점 ${entryCount} · 내부 ${secondaryCount})` : secondaryCount ? ` (조각 ${secondaryCount})` : ''}` : ''}
         </Text>
       </Group>
       <ListPanel
@@ -218,12 +225,13 @@ export function FilesPanel() {
   );
 }
 
-/** files 를 JSP 분석: 주의 사항을 모아 실행 팝업으로 넘긴다 (목록의 실행 버튼과 오른쪽 상세의 "이 JSP 분석"이 같이 쓴다) */
+/** files 를 분석: 주의 사항을 모아 실행 팝업으로 넘긴다 (목록의 실행 버튼과 오른쪽 상세의 "이 파일 분석"이 같이 쓴다) */
 export function startAnalysis(files: string[]) {
   if (!files.length) return void toast('분석할 파일을 고르세요');
   const status = useLearnStore.getState().status;
-  const result = useScanStore.getState().result;
-  const fragments = new Set(result?.files.filter(isFragment).map(f => f.rel));
-  const warnings = runWarnings(files, status, files.filter(r => fragments.has(r)).length, !!useProfileStore.getState().info?.exists);
+  const all = useScanStore.getState().result?.files ?? [];
+  const kind = useConfigStore.getState().cfg.kind;
+  const secondary = new Set(all.filter(f => isSecondary(f, kind, all)).map(f => f.rel));
+  const warnings = runWarnings(files, status, files.filter(r => secondary.has(r)).length, kind, !!useProfileStore.getState().info?.exists);
   void useLearnStore.getState().start(files, warnings);
 }

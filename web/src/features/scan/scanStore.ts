@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { harnessApi } from '@/api/endpoints';
-import type { FileEntry, ScanResult } from '@/api/types';
+import { KIND_LABEL, type AsisKind, type FileEntry, type ScanResult } from '@/api/types';
 import { toast, toastError } from '@/lib/notify';
 import { useConfigStore } from '../config/configStore';
 
@@ -36,8 +36,8 @@ export const useScanStore = create<ScanState>()((set, get) => ({
     set({ scanning: true, error: '' });
     let ok = false;
     try {
-      const r = await harnessApi.scan(cfg.asis, cfg.exts, cfg.scanDirs, dirs);
-      update({ asis: r.root });
+      const r = await harnessApi.scan(cfg.asis, cfg.kind, cfg.exts, cfg.scanDirs, dirs);
+      update({ asis: r.root, kind: r.kind });
       // 같은 AS-IS 를 다시 스캔하면 고른 것·보던 것을 그대로 두고, 다른 AS-IS 면 비운다
       const same = prev?.root === r.root;
       const rels = new Set(r.files.map(f => f.rel));
@@ -48,8 +48,10 @@ export const useScanStore = create<ScanState>()((set, get) => ({
         focus: same && focus && rels.has(focus) ? focus : null,
       });
       if (!same) {
-        const fragments = r.files.filter(isFragment).length;
-        toast(`${r.exts ?? ''} 파일 ${r.files.length}개를 찾았습니다${r.autoExts ? ' (확장자 자동)' : ''}${fragments ? ` (그중 include 조각 ${fragments}개)` : ''}`);
+        const sub = r.kind === 'pre'
+          ? (n => (n ? ` (그중 진입점 ${n}개)` : ''))(r.files.filter(isEntry).length)
+          : (n => (n ? ` (그중 include 조각 ${n}개)` : ''))(r.files.filter(isFragment).length);
+        toast(`${KIND_LABEL[r.kind]} · ${r.exts ?? ''} 파일 ${r.files.length}개를 찾았습니다${sub}`);
       }
       ok = true;
     } catch (e) {
@@ -71,8 +73,13 @@ export const useScanStore = create<ScanState>()((set, get) => ({
   setFocus: focus => set({ focus }),
 }));
 
-/** 다른 JSP 가 include 하는 파일 — 화면이 아니라 조각 */
+/** 후공정: 다른 JSP 가 include 하는 파일 — 화면이 아니라 조각 */
 export const isFragment = (f: FileEntry) => !!f.includedCount;
+/** 전공정: 라우트·EventBus 수신을 등록하는 소스 */
+export const isEntry = (f: FileEntry) => !!f.entries;
+/** 따로 분석할 필요가 보통 없는 파일: 후공정은 include 조각, 전공정은 진입점이 아닌 내부 클래스(진입점을 하나라도 찾았을 때만) */
+export const isSecondary = (f: FileEntry, kind: AsisKind | '', files: FileEntry[]) =>
+  kind === 'pre' ? !f.entries && files.some(isEntry) : isFragment(f);
 
 /** 필터에 맞는 파일 */
 export const filterFiles = (s: Pick<ScanState, 'result' | 'filter'>) => {
