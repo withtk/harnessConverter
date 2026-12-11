@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { Alert, Badge, Button, Code, Group, List, Loader, Modal, Stack, Text } from '@mantine/core';
 import type { JobKind } from '@/api/types';
-import { useConfigStore, runOptions } from '../config/configStore';
+import { scanDirsOf, useConfigStore, runOptions } from '../config/configStore';
 import { findPreset } from '../config/presets';
 import { useClaudeLlmStore } from '../llm/llmStore';
 import { profileSummary, useProfileStore } from '../profile/profileStore';
@@ -98,7 +98,7 @@ function PlanBody({ plan }: { plan: RunPlan }) {
         <div className={classes.grid}>
           <Row label="AS-IS">{cfg.asis || '–'} <Text component="span" size="xs" c="dimmed">(읽기만)</Text></Row>
           {cfg.tobe && <Row label="TO-BE">{cfg.tobe} <Text component="span" size="xs" c="dimmed">(참고, 읽기만)</Text></Row>}
-          {cfg.scanDirs.trim() && <Row label="스캔 대상">{cfg.scanDirs}</Row>}
+          {scanDirsOf(cfg).trim() && <Row label="분석할 폴더">{scanDirsOf(cfg)}</Row>}
           <Row label="하네스">{findPreset(cfg.preset)?.name ?? '직접 입력'}</Row>
           <Row label="LLM" strong>{model}{llm && <Text component="span" size="xs" c="dimmed" ml={6}>{llm.provider} · {llm.auth}</Text>}</Row>
           <Row label="실행">{conc > 1 ? `동시 ${conc}개` : '하나씩'} · 파일당 최대 {timeoutMin ? `${timeoutMin}분` : '무제한'}</Row>

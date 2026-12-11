@@ -126,7 +126,7 @@ function ProjectChip() {
         style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 'var(--mantine-radius-sm)', display: 'flex', alignItems: 'center', gap: 6 }}
       >
         <IconFolder size={14} style={{ flex: 'none' }} />
-        <Text size="sm" ff="monospace" truncate="end">{projectLabel(asis, tobe, scanDirs, kind)}</Text>
+        <Text size="sm" ff="monospace" truncate="end">{projectLabel(asis, tobe, kind === 'post' ? scanDirs : '', kind)}</Text>
       </UnstyledButton>
     </Tooltip>
   );

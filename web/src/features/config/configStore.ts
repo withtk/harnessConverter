@@ -162,6 +162,9 @@ export const runOptions = (c: HarnessConfig) => ({
   timeoutMin: Math.max(0, toNumber(c.timeoutMin, 0)),
 });
 
+/** 분석할 폴더(예: apx3)는 후공정에만 쓴다. 전공정은 레포 하나가 곧 분석 범위라 늘 전체 */
+export const scanDirsOf = (c: Pick<HarnessConfig, 'kind' | 'scanDirs'>) => (c.kind === 'post' ? c.scanDirs : '');
+
 /** 지금 프로젝트 종류 — 프로젝트를 열면 정해진다 */
 export const kindOrThrow = (c: HarnessConfig): AsisKind => {
   if (!c.kind) throw new Error('프로젝트 종류(전공정·후공정)를 먼저 고르세요');
@@ -172,7 +175,7 @@ export const kindOrThrow = (c: HarnessConfig): AsisKind => {
 export const toLearnInput = (c: HarnessConfig, files: string[]): LearnInput => ({
   asis: c.asis, asisKind: kindOrThrow(c), tobe: c.tobe, command: c.command, stdin: c.stdin,
   filePrompt: c.prompts[kindOrThrow(c)].learnFile, mergePrompt: c.prompts[kindOrThrow(c)].learnMerge,
-  rules: c.prompts[kindOrThrow(c)].rules, scanDirs: c.scanDirs, context: c.prompts[kindOrThrow(c)].context,
+  rules: c.prompts[kindOrThrow(c)].rules, scanDirs: scanDirsOf(c), context: c.prompts[kindOrThrow(c)].context,
   ...runOptions(c),
   files,
   useProfile: c.useProfile,
@@ -187,6 +190,6 @@ export const toMergeInput = (c: HarnessConfig): MergeInput => {
 /** 분석은 같은 하네스로, 프롬프트만 분석용으로 */
 export const toAnalyzeInput = (c: HarnessConfig): AnalyzeInput => ({
   asis: c.asis, asisKind: kindOrThrow(c), tobe: c.tobe, command: c.command, stdin: c.stdin,
-  prompt: c.prompts[kindOrThrow(c)].analyze, rules: c.prompts[kindOrThrow(c)].rules, scanDirs: c.scanDirs, context: c.prompts[kindOrThrow(c)].context,
+  prompt: c.prompts[kindOrThrow(c)].analyze, rules: c.prompts[kindOrThrow(c)].rules, scanDirs: scanDirsOf(c), context: c.prompts[kindOrThrow(c)].context,
   ...runOptions(c),
 });

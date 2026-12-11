@@ -1163,7 +1163,7 @@ async function createJob(body) {
   // 프로젝트 종류(전공정·후공정): 화면이 보낸 값, 없으면 열 때 기록한 값. 결과 폴더·규칙·노트 형식이 이것으로 정해진다
   c.asisKind = await registerAsis(c.asis, body.asisKind);
   if (c.tobe === c.asis) throw new Error('TO-BE는 AS-IS와 달라야 합니다');
-  c.scanDirs = await resolveScanDirs(c.asis, body.scanDirs);
+  c.scanDirs = c.asisKind === 'post' ? await resolveScanDirs(c.asis, body.scanDirs) : []; // 분석할 폴더는 후공정만
   tokenize(c.command);
   let files = analyze ? ['(AS-IS 분석)'] : (body.files || []).map(String);
   let round = null;
@@ -1393,9 +1393,10 @@ async function route(req, res, url) {
     if (!b.asis || !(await fs.stat(root).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
     const parseExts = v => String(v).split(',').map(s => s.trim().toLowerCase()).filter(Boolean).map(s => s.startsWith('.') ? s : '.' + s);
     const include = new Set((Array.isArray(b.includeDirs) ? b.includeDirs : []).map(d => path.resolve(root, String(d))));
-    const scanDirs = await resolveScanDirs(root, b.scanDirs, { strict: true });
     // 종류를 기록하고(안 주면 기록된 것), 확장자는 종류가 정한다: 후공정 .jsp, 전공정 .java. 설정에서 직접 적었으면 그것
     const kind = await registerAsis(root, isKind(b.kind) ? b.kind : undefined);
+    // 분석할 폴더(예: apx3)는 후공정만. 전공정은 레포 하나가 곧 분석 범위라 늘 전체
+    const scanDirs = kind === 'post' ? await resolveScanDirs(root, b.scanDirs, { strict: true }) : [];
     const auto = !String(b.exts || '').trim();
     const exts = auto ? KINDS[kind].exts : parseExts(b.exts);
     const { skipped, ...w } = await walk(root, { exts, include, dirs: scanDirs.map(d => path.join(root, d)) });

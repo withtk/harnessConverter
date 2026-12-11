@@ -112,7 +112,8 @@ export function ProjectModal() {
 
   const submit = async () => {
     const prev = { asis: cfg.asis, tobe: cfg.tobe };
-    update({ asis: asis.trim(), kind, tobe: tobe.trim(), scanDirs: scanDirs.trim() });
+    // 분석할 폴더는 후공정만 — 전공정으로 열 때는 칸이 없으니 적어 둔 값을 건드리지 않는다(스캔에는 안 씀)
+    update({ asis: asis.trim(), kind, tobe: tobe.trim(), ...(kind === 'post' && { scanDirs: scanDirs.trim() }) });
     // 스캔이 되면 닫고, 경로가 틀려 안 되면 팝업을 그대로 두어 바로 고치게 한다
     if (await scan([])) {
       // 스캔된 경로만 최근 목록에 (바꾸기 전 경로도 함께 — 이 기능 전부터 쓰던 경로를 잃지 않게)
@@ -135,7 +136,9 @@ export function ProjectModal() {
         <PathField label="AS-IS 소스 (읽기만 합니다)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
         <RecentPathChips paths={recent.asis} current={asis} onPick={setAsis} onForget={forget('asis')} />
         <KindField asis={asis} value={kind} onChange={setKind} />
-        <TextField mono label="그중 분석할 폴더 (선택)" help="scanDirs" placeholder="비우면 AS-IS 전체 (예: src/main/java/com/x/api)" value={scanDirs} onChange={setScanDirs} />
+        {kind === 'post' && (
+          <TextField mono label="그중 분석할 폴더 (선택)" help="scanDirs" placeholder="비우면 AS-IS 전체 (예: apx3)" value={scanDirs} onChange={setScanDirs} />
+        )}
         <PathField label="TO-BE (참고용, 읽기만 — 비워도 됨)" help="tobe" placeholder="/work/new-shop" value={tobe} onChange={setTobe} />
         <RecentPathChips paths={recent.tobe} current={tobe} onPick={setTobe} onForget={forget('tobe')} />
         {same && <Alert color="red" p="xs">TO-BE는 AS-IS와 다른 폴더여야 합니다.</Alert>}

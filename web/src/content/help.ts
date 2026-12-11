@@ -15,7 +15,8 @@ asis: `분석할 레거시 프로젝트의 최상위 폴더입니다. 헤더의 
 · 진입점 파일만이 아니라 서비스·DAO·mapper·설정 XML도 이 아래에 있어야 하네스가 함께 찾아 읽습니다.
 · 스캔할 때 node_modules, target, build, .git 같은 폴더는 건너뜁니다.
 · 예전에 열었던 경로는 칸 아래 "최근"에서 눌러 바로 고릅니다.`,
-scanDirs: `분석할 파일이 있는 폴더입니다. 예: apx3, src/main/java/com/x/api. 여러 개는 쉼표로 적고, 비우면 AS-IS 전체를 스캔합니다.
+scanDirs: `후공정(JSP)에서 분석할 화면이 있는 폴더입니다. 예: apx3. 여러 개는 쉼표로 적고, 비우면 AS-IS 전체를 스캔합니다.
+· 전공정(Vert.x)에는 이 칸이 없습니다. 레포 하나가 곧 분석 범위라 늘 전체를 스캔합니다.
 · 이름만 적으면(apx3) AS-IS 아래 어느 깊이든 그 이름의 폴더를 모두 찾습니다. 예: WebContent/apx3, WebContent/WEB-INF/jsp/apx3. 이름이 정확히 같은 폴더만 찾으므로 apx30은 걸리지 않습니다.
 · 한 곳만 쓰려면 경로로 적습니다. 예: WebContent/apx3. AS-IS 안의 절대 경로도 됩니다.
 · AS-IS 루트는 프로젝트 전체로 두세요. 루트는 LLM이 읽을 수 있는 범위라서, 공통 Java·DAO·XML·include가 이 폴더 밖에 있어도 찾아 읽습니다.

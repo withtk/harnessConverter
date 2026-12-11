@@ -79,6 +79,7 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 |---|---|---|
 | 기술 | Vert.x 백엔드 | JSP 화면 웹 |
 | 레포 | 여러 개. **레포 하나 = 프로젝트 하나**(프로필도 레포마다) | 하나 |
+| 분석할 폴더 칸 | 없음 — 레포 하나가 곧 분석 범위라 늘 전체 | 있음 (예: `apx3`, 비우면 전체) |
 | 목록에 올리는 파일 | `.java`. 라우트·매핑 어노테이션·EventBus `consumer` 등록문이 있으면 "진입점 n" 배지, 없으면 "내부"(미분석 목록에서 뺌) | `.jsp`. 다른 JSP가 include 하면 "조각"(미분석 목록에서 뺌) |
 | 노트 섹션 | 1~9: 요약·진입점·요청·응답 계약·호출 사슬·비동기·스레드·데이터·트랜잭션·TO-BE 설계안·프로필과 다른 점·미확인 | 1~8: 요약·include 구성·서버 호출 목록·호출 사슬·데이터·TO-BE 설계안·프로필과 다른 점·미확인 |
 | 프롬프트 | `docs/migration/prompts/전공정/` | `docs/migration/prompts/후공정/` |
@@ -325,7 +326,7 @@ claude -p … (하네스)                                ◀── 모델이 판
 | GET | `/api/fs` | 폴더 탐색 (Windows: 드라이브 목록, `"C:\…"` 따옴표·`C:` 처리, 정션 폴더 표시, `$Recycle.Bin` 등 시스템 폴더 숨김) |
 | POST | `/api/fs/pick` | OS 기본 폴더 선택 창 (Windows: PowerShell FolderBrowserDialog / macOS: Finder). 서버 컴퓨터에 뜸 |
 | GET | `/api/kind?asis=` | 종류 판별: 기록된 종류 또는 파일로 추정 `{ kind, saved, detected, evidence }` |
-| POST | `/api/scan` | AS-IS 스캔 `{ asis, kind?, exts, scanDirs }` — 종류를 기록하고 그 종류의 확장자로 스캔 |
+| POST | `/api/scan` | AS-IS 스캔 `{ asis, kind?, exts, scanDirs }` — 종류를 기록하고 그 종류의 확장자로 스캔. `scanDirs`는 후공정만 쓰고 전공정은 무시 |
 | GET·PUT | `/api/settings` | 콘솔 추가 환경변수 |
 | GET·POST | `/api/claude/llm` `/api/claude/test` | Claude Code가 쓰는 LLM, 실제 호출 테스트 |
 | GET | `/api/jobs` | 작업 목록 (예전 코드 작성 작업 기록도 보임) |
