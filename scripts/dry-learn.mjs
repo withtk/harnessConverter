@@ -2,8 +2,8 @@
 // 테스트 프리셋 (LLM 없음): 분석 흐름을 하네스 없이 확인한다.
 // 사용: node dry-learn.mjs <role> <asis> <file> <notePath> <proposedPath> <summaryPath> <profilePath>   (프롬프트는 stdin)
 //   role=file  → 노트(후공정 섹션 1~8, 전공정 1~9)를 notePath 에 쓴다
-//   role=merge → 프로필 개정안(섹션 1~7)과 라운드 요약(섹션 1~6)을 쓴다
-//   role=analyze → AS-IS 분석 프로필(섹션 1~7)을 profilePath 에 쓴다
+//   role=merge → 프로필 개정안(섹션 1~7, 전공정 1~8)과 라운드 요약(섹션 1~6)을 쓴다
+//   role=analyze → AS-IS 분석 프로필(섹션 1~7, 전공정은 8. 진입점 파일까지)을 profilePath 에 쓴다
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -27,6 +27,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 await sleep(600);
 // 전공정(Vert.x) 노트는 .profiles/전공정/<이름>/notes/ 아래 — 섹션 1~9
 const pre = /[\\/]notes[\\/]/.test(notePath || '');
+// 전공정 프로필(분석·개정안)은 8. 진입점 파일이 더 있다 — 하네스가 이 목록으로 파일 목록을 만든다
+const preProfile = /[\\/]전공정[\\/]/.test(profilePath || proposedPath || '');
+const entrySection = () => `## 8. 진입점 파일\n${pick(/\.java$/).filter(f => /\.(get|post|route|consumer)\s*\(/.test(fs.readFileSync(path.join(asis, f), 'utf8'))).map(f => `- \`${f}\` — 테스트`).join('\n') || '- 없음'}\n`;
 if (role === 'file' && pre) {
   const ref = code.slice(0, 3);
   write(notePath, `# 분석 노트: ${file}
@@ -94,7 +97,7 @@ if (role === 'file' && pre) {
 - ${cite.slice(0, 3).join(' → ')}
 ## 7. 주의·미확인
 - 테스트 프리셋으로 만든 프로필 (라운드 0)
-`);
+${preProfile ? entrySection() : ''}`);
 } else if (role === 'merge') {
   const base = profilePath && fs.existsSync(profilePath) ? fs.readFileSync(profilePath, 'utf8') : '';
   const notes = [...prompt.matchAll(/\(대상: ([^)]+)\)/g)].map(m => m[1]);
@@ -119,7 +122,7 @@ if (role === 'file' && pre) {
 - ${cite.slice(0, 3).join(' → ')}
 ## 7. 주의·미확인
 - (테스트 ${stamp}) 이번 라운드 노트 ${notes.length}개
-`;
+${preProfile ? entrySection() : ''}`;
   write(proposedPath, proposed);
   // 아카이브 설명 요청이 붙어 있으면 앞의 항목 두 개에 가짜 설명
   const descOut = prompt.match(/JSON 객체로 쓴다: *(\S.*)$/m)?.[1].trim();

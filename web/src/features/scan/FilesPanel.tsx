@@ -5,7 +5,7 @@ import { CheckField, HelpTip, ListPanel, TextField, Toolbar } from '@/components
 import { useUiStore } from '@/app/uiStore';
 import { storage } from '@/lib/storage';
 import { toast } from '@/lib/notify';
-import type { AsisKind, FileEntry, LearnStatus } from '@/api/types';
+import type { AsisKind, FileEntry, LearnStatus, ScanResult } from '@/api/types';
 import { IconPlayerPlay } from '@/components/icons';
 import { useJobRunning } from '../job';
 import { LEARN_MAX, LEARN_RECOMMENDED, useLearnStore, useLearnSync } from '../learn/learnStore';
@@ -88,6 +88,26 @@ function runWarnings(files: string[], status: LearnStatus | null, secondary: num
     : `include 조각 ${secondary}개가 들어 있습니다. 조각은 그것을 불러 쓰는 화면과 함께 읽으므로 보통 따로 돌릴 필요가 없습니다.`);
   if (status?.pending.length) w.push(`${status.pending.map(p => p.toUpperCase()).join(', ')}의 프로필 개정안이 승인 대기 중입니다. 승인 전이라 지금 프로필로 실행합니다.`);
   return w;
+}
+
+/** 전공정인데 프로필(8. 진입점 파일)이 아직 없을 때: 목록 대신 전체 구조 분석을 권한다 */
+function NeedProfile({ result }: { result: ScanResult }) {
+  const analyze = useProfileStore(s => s.analyze);
+  const starting = useProfileStore(s => s.starting);
+  const running = useJobRunning();
+  return (
+    <Stack align="center" gap="xs" maw={360} mx="auto" ta="center">
+      <Text size="sm">
+        {result.needProfile === 'missing' ? '전공정은 전체 구조 분석(프로필)을 먼저 합니다.' : '프로필에 "8. 진입점 파일"이 없습니다.'}
+      </Text>
+      <Text size="xs" c="dimmed">
+        프로필이 이 레포의 진입점 파일(라우트·EventBus 수신을 처리하는 소스)을 뽑아 두면, 그 목록이 분석할 파일 목록이 됩니다. 지금 찾은 .java {result.javaFiles ?? 0}개
+      </Text>
+      <Button size="xs" loading={starting} disabled={running} onClick={() => void analyze()}>
+        {result.needProfile === 'missing' ? '전체 구조 분석' : '전체 구조 다시 분석'}
+      </Button>
+    </Stack>
+  );
 }
 
 /** 왼쪽: 파일 목록 (후공정 JSP · 전공정 .java). 행을 누르면 오른쪽에 상세, 체크한 것을 분석 */
@@ -187,6 +207,8 @@ export function FilesPanel() {
               <Text size="sm" c="dimmed">아직 연 프로젝트가 없습니다</Text>
               <Button size="xs" onClick={openProject}>프로젝트 열기</Button>
             </Stack>
+          ) : result.needProfile ? (
+            <NeedProfile result={result} />
           ) : !visible.length && (result.files.length ? '이 필터에 맞는 파일이 없습니다' : '대상 파일이 없습니다')
         }
       >

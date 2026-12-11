@@ -433,6 +433,7 @@ export async function fingerprint(root, onProgress = () => {}, { focus = [], kin
     taglibs: T.taglibs.top(15), includes: T.includes.top(15), scripts: T.scripts.top(15), urls: T.urls.top(12), jsCalls: T.jsCalls.top(25),
     xml: T.xml.top(25), webxml: T.webxml.top(25), jars: T.jars.top(40), deps: T.deps.top(40),
     routes: T.routes.top(40), buses: T.buses.top(30), entryFiles: entries.length, entrySamples,
+    entryList: kind === 'post' ? [] : [...entries].sort((a, b) => a.rel.localeCompare(b.rel)).slice(0, 400).map(e => [e.rel, e.n]),
     jsp: { total: jsps.length, pages: pages.length, samples }, focus,
   };
   return { json, md: fingerprintMd(json) };
@@ -464,11 +465,33 @@ function fingerprintMd(j) {
   if (j.focus?.length) L.push(`\n## 주 이관 대상 폴더\n${j.focus.map(d => `- \`${d}/\``).join('\n')}\n같은 이름의 파일이 다른 폴더에도 있을 수 있다. 추적용 샘플은 이 폴더에서 골랐다.`);
   if (j.jsp.samples.length) { L.push('\n## 추적용 샘플 화면 파일 (크기·폴더 분산)'); for (const s of j.jsp.samples) L.push(`- \`${s}\``); }
   if (j.entrySamples?.length) { L.push('\n## 추적용 샘플 진입점 파일 (등록문 많은 순·폴더 분산)'); for (const s of j.entrySamples) L.push(`- \`${s}\``); }
+  if (j.entryList?.length) {
+    L.push(`\n## 진입점 등록문이 있는 자바 파일 (정규식으로 찾은 후보${j.entryFiles > j.entryList.length ? `, ${j.entryFiles}개 중 ${j.entryList.length}개` : ` ${j.entryList.length}개`} · 경로순)`);
+    L.push('라우트(get/post/route…)·매핑 어노테이션·EventBus consumer 를 문자열로 찾은 것이다. 사내 방식으로 등록하는 진입점은 빠져 있을 수 있다.');
+    for (const [rel, n] of j.entryList) L.push(`- \`${rel}\` — 등록문 ${n}개`);
+  }
   return L.join('\n') + '\n';
 }
 
 /* ---------- 프로필 검증: 형식·근거 경로를 코드로 확인 ---------- */
 export const PROFILE_SECTIONS = ['프레임워크 식별', '구조와 호출 흐름', '의존성 찾는 법', 'AS-IS → TO-BE 대응표', '공통 처리', '추적 예시', '주의·미확인'];
+/** 전공정 프로필은 8번 "진입점 파일"이 더 있다 — 이 레포에서 따로 분석할 소스 목록. 하네스가 이 목록으로 파일 목록을 만든다 */
+export const PRE_ENTRY_SECTION = '진입점 파일';
+const profileSectionsOf = kind => (kind === 'pre' ? [...PROFILE_SECTIONS, PRE_ENTRY_SECTION] : PROFILE_SECTIONS);
+
+/** 전공정 프로필 "## 8. 진입점 파일" 의 .java 경로 중 AS-IS에 실제로 있는 것 (AS-IS 기준 상대 경로, / 구분) */
+export async function profileEntryFiles(text, asis) {
+  const s = String(text || '');
+  const at = s.search(/^##\s*8\./m);
+  if (at < 0) return [];
+  const rest = s.slice(at).replace(/^[^\n]*\n?/, '');
+  const end = rest.search(/^##\s/m);
+  const { found } = await citedPaths(end < 0 ? rest : rest.slice(0, end), asis);
+  const root = path.resolve(asis);
+  const rels = found.filter(p => /\.java$/i.test(p))
+    .map(p => (p.startsWith(root) ? path.relative(root, p) : p.replace(/^\/+/, '')).split(path.sep).join('/'));
+  return [...new Set(rels)];
+}
 export const PROFILE_LIMIT = { minCited: 3 };
 const PATH_EXT = /\.(java|jsp|jspf|inc|tag|tld|xml|js|properties|sql|xfdl|xjs|html?|gradle)$/i;
 
@@ -518,9 +541,15 @@ export async function validateDoc(text, asis, spec) {
   return { ok: !errors.length, errors, warnings, cited: found.length + missing.length, found: found.length, chars, tokens: estimateTokens(text) };
 }
 
-export const validateProfile = (text, asis) => validateDoc(text, asis, {
-  sections: PROFILE_SECTIONS, ...PROFILE_LIMIT, what: '프로필',
-});
+export async function validateProfile(text, asis, kind = kindOf(asis)) {
+  const v = await validateDoc(text, asis, { sections: profileSectionsOf(kind), ...PROFILE_LIMIT, what: '프로필' });
+  if (kind === 'pre' && text?.trim()) {
+    const entries = await profileEntryFiles(text, asis);
+    v.entries = entries.length;
+    if (!entries.length) { v.errors.push('"## 8. 진입점 파일"에 AS-IS에 실제로 있는 .java 경로가 없습니다. 분석할 파일 목록을 만들 수 없습니다'); v.ok = false; }
+  }
+  return v;
+}
 
 /* ---------- 분석 노트·분석 요약 검증 (노트 섹션은 종류마다 다르다: kinds.mjs) ---------- */
 export const NOTE_LIMIT = { minCited: 2 };

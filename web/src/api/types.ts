@@ -107,8 +107,10 @@ export interface FileEntry {
   /** 이 파일을 include 하는 JSP (앞 5개). 있으면 화면이 아니라 조각으로 본다 */
   includedBy?: string[];
   includedCount?: number;
-  /** 전공정: 이 소스의 진입점 등록문 수(라우트·EventBus 수신). 없으면 내부 클래스 */
+  /** 전공정: 이 소스의 진입점 등록문 수(라우트·EventBus 수신, 정규식으로 센 것) */
   entries?: number;
+  /** 전공정: 프로필 "8. 진입점 파일"에 있는 소스 — 분석할 파일. 없으면 내부 소스 */
+  entry?: boolean;
 }
 
 export interface WalkResult {
@@ -132,6 +134,10 @@ export interface ScanResult extends WalkResult {
   autoExts?: boolean;
   /** 건너뛰는 이름이지만 이번에 포함해 스캔한 폴더 */
   includedDirs?: string[];
+  /** 전공정: 분석할 파일 목록은 프로필 "8. 진입점 파일"이 정한다. 프로필이 없거나(missing) 그 목록이 없으면(noEntries) 파일 목록이 비어 있다 */
+  needProfile?: 'missing' | 'noEntries';
+  /** needProfile 일 때: 찾은 .java 수 (목록에는 안 보임) */
+  javaFiles?: number;
 }
 
 export interface DirListing {

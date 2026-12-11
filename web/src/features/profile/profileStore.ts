@@ -10,6 +10,7 @@ import { isJobRunning } from '../job/jobSelectors';
 import { useJobStore } from '../job/jobStore';
 import { useDocStore } from '../doc/docStore';
 import { confirmRun } from '../runConfirm/runConfirmStore';
+import { useScanStore } from '../scan/scanStore';
 
 /** 콘솔 .profiles/<AS-IS 폴더 이름>/<이름>-profile.md — AS-IS 분석 결과. AS-IS 폴더 이름으로 찾으므로 경로·TO-BE가 바뀌어도 그대로 쓴다. 파일별 분석마다 서버가 컨텍스트에 넣는다 */
 interface ProfileState {
@@ -31,7 +32,11 @@ export const useProfileStore = create<ProfileState>()((set, get) => ({
     try {
       // TO-BE는 예전 위치(TO-BE/.harness/)에 프로필이 있으면 가져오는 데만 쓴다
       const info = await harnessApi.profile(asis, tobe);
+      const prev = get().info;
       set({ info });
+      // 전공정은 프로필 "8. 진입점 파일"이 파일 목록을 정한다 — 같은 프로필이 새로 생기거나 바뀌면(분석·개정안 승인·되돌리기) 다시 스캔
+      const changed = prev?.path === info.path && (prev.exists !== info.exists || prev.updatedAt !== info.updatedAt);
+      if (info.kind === 'pre' && changed && useScanStore.getState().result?.root === asis && !useScanStore.getState().scanning) void useScanStore.getState().scan();
       if (info.importedFrom) toast(`예전 프로필을 콘솔로 가져왔습니다: ${info.importedFrom}`);
     } catch (e) {
       set({ info: null });

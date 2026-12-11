@@ -61,6 +61,8 @@ const dropLengthLimits = (p?: string) => p && OLD_LENGTH_LINES.reduce((s, [a, b]
 
 /** 예전 기본 프롬프트(종류 구분 전, 손대지 않은 것)의 해시 — 이것과 같으면 새 기본값으로 바꾼다 */
 const OLD_DEFAULT_HASHES = new Set(['c481afe0', '7801ffdc', '39054e5b']);
+/** 손대지 않은 예전 기본 프롬프트 (종류별) — 새 기본값으로 바꾼다. 전공정: 8. 진입점 파일 섹션이 없던 분석·종합 */
+const OLD_KIND_DEFAULT_HASHES = new Set(['6eddc0a9', 'fd5aecdb']);
 const fnv = (s: string) => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16); };
 
 type Saved = Partial<HarnessConfig> & Partial<Record<'analyzePrompt' | 'learnFilePrompt' | 'learnMergePrompt' | 'context' | 'rules', string>>;
@@ -73,12 +75,13 @@ function migratePrompts(saved: Saved): Record<AsisKind, KindPrompts> {
     if (/^레거시\(AS-IS\) 프로젝트를 분석해서 "AS-IS 프레임워크 프로필"을 쓴다\./.test(t)) return fallback; // 예전 기본 분석 프롬프트
     return t;
   };
+  const pick = (v: string | undefined, fallback: string) => (!v?.trim() || OLD_KIND_DEFAULT_HASHES.has(fnv(v)) ? fallback : v);
   if (saved.prompts) {
     for (const k of ['pre', 'post'] as const) {
       const p = saved.prompts[k];
       if (p) out[k] = {
-        analyze: p.analyze?.trim() ? p.analyze : DEFAULT_PROMPTS[k].analyze, learnFile: p.learnFile?.trim() ? p.learnFile : DEFAULT_PROMPTS[k].learnFile,
-        learnMerge: p.learnMerge?.trim() ? p.learnMerge : DEFAULT_PROMPTS[k].learnMerge, context: p.context ?? '', rules: p.rules ?? '',
+        analyze: pick(p.analyze, DEFAULT_PROMPTS[k].analyze), learnFile: pick(p.learnFile, DEFAULT_PROMPTS[k].learnFile),
+        learnMerge: pick(p.learnMerge, DEFAULT_PROMPTS[k].learnMerge), context: p.context ?? '', rules: p.rules ?? '',
       };
     }
     return out;

@@ -47,7 +47,8 @@ export const useScanStore = create<ScanState>()((set, get) => ({
         checked: same ? new Set([...checked].filter(x => rels.has(x))) : new Set(),
         focus: same && focus && rels.has(focus) ? focus : null,
       });
-      if (!same) {
+      if (r.needProfile) toast(`전공정 · .java ${r.javaFiles ?? 0}개. ${r.needProfile === 'missing' ? '전체 구조 분석(프로필)을 먼저 하면' : '프로필에 "8. 진입점 파일"이 없습니다. 전체 구조를 다시 분석하면'} 분석할 파일 목록이 나옵니다`);
+      else if (!same) {
         const sub = r.kind === 'pre'
           ? (n => (n ? ` (그중 진입점 ${n}개)` : ''))(r.files.filter(isEntry).length)
           : (n => (n ? ` (그중 include 조각 ${n}개)` : ''))(r.files.filter(isFragment).length);
@@ -75,11 +76,11 @@ export const useScanStore = create<ScanState>()((set, get) => ({
 
 /** 후공정: 다른 JSP 가 include 하는 파일 — 화면이 아니라 조각 */
 export const isFragment = (f: FileEntry) => !!f.includedCount;
-/** 전공정: 라우트·EventBus 수신을 등록하는 소스 */
-export const isEntry = (f: FileEntry) => !!f.entries;
-/** 따로 분석할 필요가 보통 없는 파일: 후공정은 include 조각, 전공정은 진입점이 아닌 내부 클래스(진입점을 하나라도 찾았을 때만) */
+/** 전공정: 프로필 "8. 진입점 파일"에 있는 소스 */
+export const isEntry = (f: FileEntry) => !!f.entry;
+/** 따로 분석할 필요가 보통 없는 파일: 후공정은 include 조각, 전공정은 프로필 진입점 목록에 없는 내부 소스 */
 export const isSecondary = (f: FileEntry, kind: AsisKind | '', files: FileEntry[]) =>
-  kind === 'pre' ? !f.entries && files.some(isEntry) : isFragment(f);
+  kind === 'pre' ? !f.entry && files.some(isEntry) : isFragment(f);
 
 /** 필터에 맞는 파일 */
 export const filterFiles = (s: Pick<ScanState, 'result' | 'filter'>) => {

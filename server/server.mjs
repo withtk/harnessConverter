@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
-import { PROFILES_ROOT, citedPaths, forgetRecent, readRecent, rememberRecent, estimateTokens, fingerprint, historyPathFor, kindOf, listProfiles, migrateProfileDirs, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { PROFILES_ROOT, citedPaths, profileEntryFiles, forgetRecent, readRecent, rememberRecent, estimateTokens, fingerprint, historyPathFor, kindOf, listProfiles, migrateProfileDirs, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
 import { KINDS, countEntries, detectKind, kindLabel } from './kinds.mjs';
 import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, saveArchive, updateDesc } from './archive.mjs';
 
@@ -1113,6 +1113,7 @@ async function checkProfile(job, t) {
   v.errors.forEach(e => logLine(job, t, 'err', `✗ ${e}`));
   v.warnings.forEach(w => logLine(job, t, 'sys', `⚠ ${w}`));
   if (v.ok) logLine(job, t, 'sys', `✔ 프로필 통과 — 이후 파일 분석마다 자동으로 포함됩니다 (${P.rel})`);
+  if (v.entries != null) logLine(job, t, 'sys', `진입점 파일 ${v.entries}개 — 이 목록이 분석할 파일 목록이 됩니다`);
   await fs.writeFile(P.meta, JSON.stringify({ asis: c.asis, createdAt: Date.now(), jobId: job.id, llm: c.llm, validation: v }, null, 2));
   return v.ok ? 0 : 1;
 }
@@ -1413,7 +1414,14 @@ async function route(req, res, url) {
     const exts = auto ? KINDS[kind].exts : parseExts(b.exts);
     const { skipped, ...w } = await walk(root, { exts, include, dirs: scanDirs.map(d => path.join(root, d)) });
     if (kind === 'post') await markFragments(root, w.files);
-    else await markEntries(root, w.files);
+    else {
+      // 전공정: 분석할 파일은 프로필 "8. 진입점 파일"이 정한다. 프로필이 없으면(또는 목록이 없으면) 목록을 비워 두고 프로필부터 만들게 한다
+      const text = await fs.readFile(profilePaths(root, 'pre').profile, 'utf8').catch(() => null);
+      const listed = new Set(text == null ? [] : await profileEntryFiles(text, root));
+      if (!listed.size) return { root, kind, ...w, files: [], javaFiles: w.files.length, needProfile: text == null ? 'missing' : 'noEntries', exts: exts.join(','), autoExts: auto, scanDirs, skippedDirs: [], includedDirs: [] };
+      await markEntries(root, w.files);
+      for (const f of w.files) if (listed.has(f.rel)) f.entry = true;
+    }
     return { root, kind, ...w, exts: exts.join(','), autoExts: auto, scanDirs, skippedDirs: await countSkipped(root, skipped, exts), includedDirs: [...include].map(d => posix(path.relative(root, d))) };
   }
   // 프로젝트 팝업 "최근" 칩: 콘솔에 저장(브라우저마다 따로가 아님)
