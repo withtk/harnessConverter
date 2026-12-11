@@ -162,9 +162,9 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 
 프로필은 AS-IS를 설명하는 문서라 **AS-IS 최상위 폴더 이름별로 콘솔 폴더에 저장**한다: `.profiles/<종류>/<AS-IS 폴더 이름>/` (git 제외). TO-BE를 바꾸거나 비워도 같은 프로필이 들어간다. AS-IS는 읽기 전용이라 그 안에는 쓰지 않는다.
 
-1. **지문 (코드, `server/analyze.mjs`)**: import 상위 패키지, 상속·구현, 반복되는 public 메서드 시그니처, XML 루트·DOCTYPE, web.xml, 화면 URL 확장자, 화면 JS에서 자주 부르는 함수, jar·빌드 의존성을 세고 샘플 JSP를 고른다 → `.profiles/…/fingerprint.md`
-2. **프로필 (하네스)**: 분석 프롬프트(`{{fingerprint}}` `{{profilePath}}`)로 같은 실행 명령을 1회 실행 → `.profiles/<종류>/<이름>/<이름>-profile.md` (섹션 1~7 고정). 하네스는 그 프로필 폴더에서 실행되고 AS-IS는 `--add-dir {{asis}}`로 읽는다. TO-BE는 필요 없다
-3. **검증 (코드)**: 섹션 제목, 백틱으로 감싼 파일 경로 중 AS-IS에 실제로 있는 것 3개 이상(길이로는 실패시키지 않음, 글자 수·대략의 토큰 수만 표시). 실패하면 "검증 실패"
+1. **지문 (코드, `server/analyze.mjs`)**: import 상위 패키지, 상속·구현, 반복되는 public 메서드 시그니처, XML 루트·DOCTYPE, web.xml, 화면 URL 확장자, 화면 JS에서 자주 부르는 함수, jar·빌드 의존성을 세고 샘플 JSP를 고른다(후공정). 전공정은 HTTP 라우트·EventBus 주소를 세고, 추적용 샘플 진입점과 진입점 등록문이 있는 자바 파일 전체 목록(정규식 후보)을 넣는다 → `.profiles/…/fingerprint.md`
+2. **프로필 (하네스)**: 분석 프롬프트(`{{fingerprint}}` `{{profilePath}}`)로 같은 실행 명령을 1회 실행 → `.profiles/<종류>/<이름>/<이름>-profile.md` (섹션 1~7 고정, 전공정은 8. 진입점 파일까지 — 이 목록이 전공정 파일 목록이 된다). 하네스는 그 프로필 폴더에서 실행되고 AS-IS는 `--add-dir {{asis}}`로 읽는다. TO-BE는 필요 없다
+3. **검증 (코드)**: 섹션 제목, 백틱으로 감싼 파일 경로 중 AS-IS에 실제로 있는 것 3개 이상, 전공정은 8번에 실제 `.java` 경로 1개 이상(길이로는 실패시키지 않음, 글자 수·대략의 토큰 수만 표시). 실패하면 "검증 실패"
 4. **주입 (코드)**: JSP 분석 작업을 만들 때 프로필을 읽어 고정하고, 모든 태스크의 `{{context}}`에 붙인다. 템플릿에 `{{profile}}`을 쓰면 그 자리에만 넣는다. 스킬처럼 모델이 골라 읽지 않아도 항상 들어간다
 
 - 다시 분석하면 이전 프로필은 `profile-history/<이름>-profile-<시각>-before-analyze.md`로 쌓이고, 새 프로필이 안 만들어지면 되살린다
@@ -329,7 +329,7 @@ claude -p … (하네스)                                ◀── 모델이 판
 | POST | `/api/fs/pick` | OS 기본 폴더 선택 창 (Windows: PowerShell FolderBrowserDialog / macOS: Finder). 서버 컴퓨터에 뜸 |
 | GET · POST | `/api/recent` | 프로젝트 팝업 "최근" 경로 `{ asis, tobe }`. POST `{ kind, paths }` 로 앞에 넣고, `{ kind, forget }` 으로 뺀다 |
 | GET | `/api/kind?asis=` | 종류 미리보기: 파일로 판별한 종류(안 되면 기록된 것) `{ kind, saved, detected, evidence }` |
-| POST | `/api/scan` | AS-IS 스캔 `{ asis, kind?, exts, scanDirs }` — 종류를 기록하고 그 종류의 확장자로 스캔. `scanDirs`는 후공정만 쓰고 전공정은 무시 |
+| POST | `/api/scan` | AS-IS 스캔 `{ asis, exts, scanDirs }` — 종류를 파일로 판별해 기록하고 그 종류의 확장자로 스캔. `scanDirs`는 후공정만 쓰고 전공정은 무시. 전공정은 프로필 8번의 소스에 `entry: true`, 프로필(또는 8번 목록)이 없으면 `files: []` 와 `needProfile: 'missing'\|'noEntries'`, `javaFiles` |
 | GET·PUT | `/api/settings` | 콘솔 추가 환경변수 |
 | GET·POST | `/api/claude/llm` `/api/claude/test` | Claude Code가 쓰는 LLM, 실제 호출 테스트 |
 | GET | `/api/jobs` | 작업 목록 (예전 코드 작성 작업 기록도 보임) |
