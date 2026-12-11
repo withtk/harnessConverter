@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { harnessApi } from '@/api/endpoints';
 import { KIND_LABEL, type AsisKind, type FileEntry, type ScanResult } from '@/api/types';
 import { toast, toastError } from '@/lib/notify';
-import { scanDirsOf, useConfigStore } from '../config/configStore';
+import { useConfigStore } from '../config/configStore';
 
 interface ScanState {
   result: ScanResult | null;
@@ -36,7 +36,7 @@ export const useScanStore = create<ScanState>()((set, get) => ({
     set({ scanning: true, error: '' });
     let ok = false;
     try {
-      const r = await harnessApi.scan(cfg.asis, cfg.exts, scanDirsOf(cfg), dirs);
+      const r = await harnessApi.scan(cfg.asis, cfg.exts, cfg.scanDirs, dirs) /* 분석할 폴더는 서버가 후공정일 때만 쓴다(종류는 서버가 판별) */;
       update({ asis: r.root, kind: r.kind });
       // 같은 AS-IS 를 다시 스캔하면 고른 것·보던 것을 그대로 두고, 다른 AS-IS 면 비운다
       const same = prev?.root === r.root;

@@ -18,18 +18,20 @@ export function projectLabel(asis: string, tobe: string, scanDirs: string, kind:
   return `${kind ? `[${KIND_LABEL[kind]}] ` : ''}${folderName(asis)}${dirs} → ${tobe.trim() ? folderName(tobe) : 'TO-BE 미지정'}`;
 }
 
-/** 종류: 하네스가 AS-IS 파일을 보고 정한다(사람이 고르지 않음). 경로를 바꾸면 다시 판별해 보여 준다 */
-function KindField({ asis, value, onChange }: { asis: string; value: AsisKind | ''; onChange: (k: AsisKind | '') => void }) {
+/** 종류: 하네스가 AS-IS 파일을 보고 정한다(사람이 고르지 않음). 경로를 바꾸면 다시 판별해 보여 준다.
+    여기 판별은 미리보기다 — "열기"(스캔) 때 서버가 다시 판별해 정하므로, 판별을 기다리지 않고 열 수 있다.
+    onChange 의 두 번째 값: 판별이 끝났는데 JSP도 Java도 없어 종류를 못 정함(이때만 열기를 막는다) */
+function KindField({ asis, value, onChange }: { asis: string; value: AsisKind | ''; onChange: (k: AsisKind | '', unknown: boolean) => void }) {
   const [guess, setGuess] = useState<KindGuess | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     const p = asis.trim();
-    setGuess(null); setError(''); onChange('');
+    setGuess(null); setError(''); onChange('', false);
     if (!p) return;
     let live = true;
     const t = setTimeout(() => {
-      harnessApi.kind(p).then(g => { if (!live) return; setGuess(g); onChange(g.kind ?? ''); })
-        .catch(e => { if (live) setError(e instanceof Error ? e.message : String(e)); });
+      harnessApi.kind(p).then(g => { if (!live) return; setGuess(g); onChange(g.kind ?? '', !g.kind); })
+        .catch(e => { if (live) setError(`${e instanceof Error ? e.message : String(e)} — 열기를 누르면 스캔하면서 다시 판별합니다`); });
     }, 300);
     return () => { live = false; clearTimeout(t); };
   }, [asis]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -44,7 +46,7 @@ function KindField({ asis, value, onChange }: { asis: string; value: AsisKind | 
       <Group gap="xs" mt={4}>
         {value
           ? <Badge size="lg" variant="light" tt="none" color={value === 'pre' ? 'teal' : 'blue'}>{KIND_LABEL[value]} · {KIND_TECH[value]}</Badge>
-          : !error && <Text size="sm" c="dimmed">{guess ? '' : '판별하는 중…'}</Text>}
+          : !error && <Text size="sm" c="dimmed">{guess ? '' : '판별하는 중… (기다리지 않고 열어도 됩니다)'}</Text>}
       </Group>
     </Input.Wrapper>
   );
@@ -115,12 +117,14 @@ export function ProjectModal() {
   const first = !cfg.asis.trim();
   const same = !!asis.trim() && asis.trim() === tobe.trim();
   // TO-BE는 참고용으로 읽기만 — 비워도 된다
-  const ready = !!asis.trim() && !same && !!kind;
+  // 종류는 열 때 서버가 정한다 — 판별 중이어도 열 수 있고, JSP도 Java도 없다고 판별됐을 때만 막는다
+  const [kindUnknown, setKindUnknown] = useState(false);
+  const ready = !!asis.trim() && !same && !kindUnknown;
 
   const submit = async () => {
     const prev = { asis: cfg.asis, tobe: cfg.tobe };
     // 분석할 폴더는 후공정만 — 전공정으로 열 때는 칸이 없으니 적어 둔 값을 건드리지 않는다(스캔에는 안 씀)
-    update({ asis: asis.trim(), kind, tobe: tobe.trim(), ...(kind === 'post' && { scanDirs: scanDirs.trim() }) });
+    update({ asis: asis.trim(), ...(kind && { kind }), tobe: tobe.trim(), ...(kind === 'post' && { scanDirs: scanDirs.trim() }) });
     // 스캔이 되면 닫고, 경로가 틀려 안 되면 팝업을 그대로 두어 바로 고치게 한다
     if (await scan([])) {
       // 스캔된 경로만 최근 목록에 (바꾸기 전 경로도 함께 — 이 기능 전부터 쓰던 경로를 잃지 않게)
@@ -142,7 +146,7 @@ export function ProjectModal() {
         {first && <Text size="sm" c="dimmed">분석할 레거시 소스를 고르세요. 전공정(Vert.x)인지 후공정(JSP)인지는 파일을 보고 알아서 정합니다. 전공정은 레포 하나씩 엽니다. 결과는 종류·프로젝트별로 쌓입니다.</Text>}
         <PathField label="AS-IS 소스 (읽기만 합니다)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
         <RecentPathChips paths={recent.asis} current={asis} onPick={setAsis} onForget={forget('asis')} />
-        <KindField asis={asis} value={kind} onChange={setKind} />
+        <KindField asis={asis} value={kind} onChange={(k, unknown) => { setKind(k); setKindUnknown(unknown); }} />
         {kind === 'post' && (
           <TextField mono label="그중 분석할 폴더 (선택)" help="scanDirs" placeholder="비우면 AS-IS 전체 (예: apx3)" value={scanDirs} onChange={setScanDirs} />
         )}
