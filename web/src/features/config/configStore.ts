@@ -61,8 +61,8 @@ const dropLengthLimits = (p?: string) => p && OLD_LENGTH_LINES.reduce((s, [a, b]
 
 /** 예전 기본 프롬프트(종류 구분 전, 손대지 않은 것)의 해시 — 이것과 같으면 새 기본값으로 바꾼다 */
 const OLD_DEFAULT_HASHES = new Set(['c481afe0', '7801ffdc', '39054e5b']);
-/** 손대지 않은 예전 기본 프롬프트 (종류별) — 새 기본값으로 바꾼다. 전공정: 8. 진입점 파일 섹션이 없던 분석·종합 */
-const OLD_KIND_DEFAULT_HASHES = new Set(['6eddc0a9', 'fd5aecdb']);
+/** 손대지 않은 예전 기본 프롬프트 (종류별) — 새 기본값으로 바꾼다. 전공정: 8. 진입점 파일 섹션이 없던 분석·종합, 8번만 목록이 되던 분석 */
+const OLD_KIND_DEFAULT_HASHES = new Set(['6eddc0a9', 'fd5aecdb', 'c7c7f735']);
 const fnv = (s: string) => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16); };
 
 type Saved = Partial<HarnessConfig> & Partial<Record<'analyzePrompt' | 'learnFilePrompt' | 'learnMergePrompt' | 'context' | 'rules', string>>;

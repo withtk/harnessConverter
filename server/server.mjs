@@ -363,6 +363,8 @@ const INCLUDE_RES = [
   /<jsp:include\s[^>]*?page\s*=\s*["']([^"']+)["']/gi,
   /<c:import\s[^>]*?url\s*=\s*["']([^"']+)["']/gi,
 ];
+/** 전공정 컨트롤러 이름: …Controller.java (등록문을 정규식으로 못 찾아도 목록에 올린다) */
+const CONTROLLER_NAME = /Controller\.java$/;
 /** 전공정: .java 마다 진입점 등록문(라우트·매핑·EventBus 수신) 수. 0 이면 진입점이 아닌 내부 클래스(서비스·DAO·DTO…) */
 async function markEntries(root, files) {
   for (const f of files) {
@@ -1113,7 +1115,7 @@ async function checkProfile(job, t) {
   v.errors.forEach(e => logLine(job, t, 'err', `✗ ${e}`));
   v.warnings.forEach(w => logLine(job, t, 'sys', `⚠ ${w}`));
   if (v.ok) logLine(job, t, 'sys', `✔ 프로필 통과 — 이후 파일 분석마다 자동으로 포함됩니다 (${P.rel})`);
-  if (v.entries != null) logLine(job, t, 'sys', `진입점 파일 ${v.entries}개 — 이 목록이 분석할 파일 목록이 됩니다`);
+  if (v.entries != null) logLine(job, t, 'sys', `진입점 파일 ${v.entries}개 — 파일 목록(컨트롤러)에 더해집니다`);
   await fs.writeFile(P.meta, JSON.stringify({ asis: c.asis, createdAt: Date.now(), jobId: job.id, llm: c.llm, validation: v }, null, 2));
   return v.ok ? 0 : 1;
 }
@@ -1406,21 +1408,29 @@ async function route(req, res, url) {
     if (!b.asis || !(await fs.stat(root).catch(() => null))?.isDirectory()) throw new Error('AS-IS 경로가 폴더가 아닙니다');
     const parseExts = v => String(v).split(',').map(s => s.trim().toLowerCase()).filter(Boolean).map(s => s.startsWith('.') ? s : '.' + s);
     const include = new Set((Array.isArray(b.includeDirs) ? b.includeDirs : []).map(d => path.resolve(root, String(d))));
-    // 종류는 열 때마다 파일로 판별해 기록한다(사람이 고르지 않음). 확장자는 종류가 정한다: 후공정 .jsp, 전공정 .java. 설정에서 직접 적었으면 그것
+    // 종류는 열 때마다 파일로 판별해 기록한다(사람이 고르지 않음)
     const kind = await decideKind(root, { fresh: true });
-    // 분석할 폴더(예: apx3)는 후공정만. 전공정은 레포 하나가 곧 분석 범위라 늘 전체
+    // 분석할 폴더(예: apx3)·확장자 설정은 후공정만. 전공정은 레포 하나 전체의 .java (설정에 .jsp 가 있어도 JSP를 찾지 않는다)
     const scanDirs = kind === 'post' ? await resolveScanDirs(root, b.scanDirs, { strict: true }) : [];
-    const auto = !String(b.exts || '').trim();
+    const auto = kind === 'pre' || !String(b.exts || '').trim();
     const exts = auto ? KINDS[kind].exts : parseExts(b.exts);
     const { skipped, ...w } = await walk(root, { exts, include, dirs: scanDirs.map(d => path.join(root, d)) });
     if (kind === 'post') await markFragments(root, w.files);
     else {
-      // 전공정: 분석할 파일은 프로필 "8. 진입점 파일"이 정한다. 프로필이 없으면(또는 목록이 없으면) 목록을 비워 두고 프로필부터 만들게 한다
+      // 전공정: 목록 = 컨트롤러(진입점) 소스만. 셋 중 하나면 올린다
+      //  route: 라우트·매핑 어노테이션·EventBus 수신 등록문이 있음 / name: 이름이 …Controller.java / profile: 프로필 "8. 진입점 파일"에 있음
+      // 프로필이 없어도 바로 보이고, 전체 구조 분석을 하면 프로필 8번이 정규식이 놓친 것을 더한다
       const text = await fs.readFile(profilePaths(root, 'pre').profile, 'utf8').catch(() => null);
       const listed = new Set(text == null ? [] : await profileEntryFiles(text, root));
-      if (!listed.size) return { root, kind, ...w, files: [], javaFiles: w.files.length, needProfile: text == null ? 'missing' : 'noEntries', exts: exts.join(','), autoExts: auto, scanDirs, skippedDirs: [], includedDirs: [] };
       await markEntries(root, w.files);
-      for (const f of w.files) if (listed.has(f.rel)) f.entry = true;
+      const javaFiles = w.files.length;
+      w.files = w.files.filter(f => {
+        const by = [...(listed.has(f.rel) ? ['profile'] : []), ...(f.entries ? ['route'] : []), ...(CONTROLLER_NAME.test(f.rel) ? ['name'] : [])];
+        if (by.length) { f.entry = true; f.entryBy = by; }
+        return by.length > 0;
+      });
+      const pre = { javaFiles, profileEntries: text == null ? null : listed.size, ...(!w.files.length && { needProfile: text == null ? 'missing' : 'noEntries' }) };
+      return { root, kind, ...w, ...pre, exts: exts.join(','), autoExts: auto, scanDirs, skippedDirs: await countSkipped(root, skipped, exts), includedDirs: [...include].map(d => posix(path.relative(root, d))) };
     }
     return { root, kind, ...w, exts: exts.join(','), autoExts: auto, scanDirs, skippedDirs: await countSkipped(root, skipped, exts), includedDirs: [...include].map(d => posix(path.relative(root, d))) };
   }

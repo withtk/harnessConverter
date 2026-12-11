@@ -41,9 +41,14 @@ export const FileRow = memo(function FileRow({ file, checked, onToggle, focused,
               조각
             </Badge>
           )}
-          {file.entry && (
-            <Badge size="xs" variant="light" color="teal" tt="none" title={`진입점 — 프로필 "8. 진입점 파일"에 있는 소스${file.entries ? ` · 라우트·EventBus 수신 등록문 ${file.entries}개` : ''}`}>
-              진입점{file.entries ? ` ${file.entries}` : ''}
+          {file.entryBy?.includes('route') && (
+            <Badge size="xs" variant="light" color="teal" tt="none" title={`라우트·매핑·EventBus 수신 등록문 ${file.entries}개`}>
+              라우트 {file.entries}
+            </Badge>
+          )}
+          {file.entryBy?.includes('profile') && (
+            <Badge size="xs" variant="light" color="blue" tt="none" title={'프로필 "8. 진입점 파일"에 있는 소스'}>
+              프로필
             </Badge>
           )}
           {analyzed && <Badge size="xs" variant="light" color="violet" tt="none">분석 {analyzed.toUpperCase()}</Badge>}

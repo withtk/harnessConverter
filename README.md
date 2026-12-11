@@ -81,7 +81,7 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 | 레포 | 여러 개. **레포 하나 = 프로젝트 하나**(프로필도 레포마다) | 하나 |
 | 분석할 폴더 칸 | 없음 — 레포 하나가 곧 분석 범위라 늘 전체 | 있음 (예: `apx3`, 비우면 전체) |
 | 순서 | **전체 구조 분석(프로필)이 먼저.** 프로필이 없으면 파일 목록이 비어 있고 분석 버튼만 보인다 | 파일 목록이 바로 나온다. 프로필은 있으면 더 정확 |
-| 목록에 올리는 파일 | `.java`. 프로필 **8. 진입점 파일**에 있는 소스가 "진입점" 배지(정규식으로 센 라우트·EventBus 등록문 수도 함께), 나머지는 "내부"(미분석 목록에서 뺌). 프로필이 바뀌면(분석·개정안 승인·되돌리기) 다시 스캔 | `.jsp`. 다른 JSP가 include 하면 "조각"(미분석 목록에서 뺌) |
+| 목록에 올리는 파일 | `.java` 컨트롤러만(확장자 설정은 무시 — JSP를 찾지 않음). 셋 중 하나면 컨트롤러: 라우트·매핑·EventBus 수신 등록문이 있음("라우트 N" 배지), 이름이 `…Controller.java`, 프로필 **8. 진입점 파일**에 있음("프로필" 배지). 프로필 없이도 바로 나오고, 프로필이 바뀌면(분석·개정안 승인·되돌리기) 다시 스캔. 하나도 못 찾으면 목록 대신 전체 구조 분석 버튼 | `.jsp`(확장자 설정으로 바꿀 수 있음). 다른 JSP가 include 하면 "조각"(미분석 목록에서 뺌) |
 | 프로필 섹션 | 1~8 (8. 진입점 파일 — 실제 `.java` 경로가 하나도 없으면 검증 실패) | 1~7 |
 | 노트 섹션 | 1~9: 요약·진입점·요청·응답 계약·호출 사슬·비동기·스레드·데이터·트랜잭션·TO-BE 설계안·프로필과 다른 점·미확인 | 1~8: 요약·include 구성·서버 호출 목록·호출 사슬·데이터·TO-BE 설계안·프로필과 다른 점·미확인 |
 | 프롬프트 | `docs/migration/prompts/전공정/` | `docs/migration/prompts/후공정/` |
@@ -163,7 +163,7 @@ React 19 + TypeScript + Vite, UI는 Mantine, 상태는 zustand.
 프로필은 AS-IS를 설명하는 문서라 **AS-IS 최상위 폴더 이름별로 콘솔 폴더에 저장**한다: `.profiles/<종류>/<AS-IS 폴더 이름>/` (git 제외). TO-BE를 바꾸거나 비워도 같은 프로필이 들어간다. AS-IS는 읽기 전용이라 그 안에는 쓰지 않는다.
 
 1. **지문 (코드, `server/analyze.mjs`)**: import 상위 패키지, 상속·구현, 반복되는 public 메서드 시그니처, XML 루트·DOCTYPE, web.xml, 화면 URL 확장자, 화면 JS에서 자주 부르는 함수, jar·빌드 의존성을 세고 샘플 JSP를 고른다(후공정). 전공정은 HTTP 라우트·EventBus 주소를 세고, 추적용 샘플 진입점과 진입점 등록문이 있는 자바 파일 전체 목록(정규식 후보)을 넣는다 → `.profiles/…/fingerprint.md`
-2. **프로필 (하네스)**: 분석 프롬프트(`{{fingerprint}}` `{{profilePath}}`)로 같은 실행 명령을 1회 실행 → `.profiles/<종류>/<이름>/<이름>-profile.md` (섹션 1~7 고정, 전공정은 8. 진입점 파일까지 — 이 목록이 전공정 파일 목록이 된다). 하네스는 그 프로필 폴더에서 실행되고 AS-IS는 `--add-dir {{asis}}`로 읽는다. TO-BE는 필요 없다
+2. **프로필 (하네스)**: 분석 프롬프트(`{{fingerprint}}` `{{profilePath}}`)로 같은 실행 명령을 1회 실행 → `.profiles/<종류>/<이름>/<이름>-profile.md` (섹션 1~7 고정, 전공정은 8. 진입점 파일까지 — 정규식·이름으로 찾은 컨트롤러에 더해져 전공정 파일 목록이 된다). 하네스는 그 프로필 폴더에서 실행되고 AS-IS는 `--add-dir {{asis}}`로 읽는다. TO-BE는 필요 없다
 3. **검증 (코드)**: 섹션 제목, 백틱으로 감싼 파일 경로 중 AS-IS에 실제로 있는 것 3개 이상, 전공정은 8번에 실제 `.java` 경로 1개 이상(길이로는 실패시키지 않음, 글자 수·대략의 토큰 수만 표시). 실패하면 "검증 실패"
 4. **주입 (코드)**: JSP 분석 작업을 만들 때 프로필을 읽어 고정하고, 모든 태스크의 `{{context}}`에 붙인다. 템플릿에 `{{profile}}`을 쓰면 그 자리에만 넣는다. 스킬처럼 모델이 골라 읽지 않아도 항상 들어간다
 
@@ -329,7 +329,7 @@ claude -p … (하네스)                                ◀── 모델이 판
 | POST | `/api/fs/pick` | OS 기본 폴더 선택 창 (Windows: PowerShell FolderBrowserDialog / macOS: Finder). 서버 컴퓨터에 뜸 |
 | GET · POST | `/api/recent` | 프로젝트 팝업 "최근" 경로 `{ asis, tobe }`. POST `{ kind, paths }` 로 앞에 넣고, `{ kind, forget }` 으로 뺀다 |
 | GET | `/api/kind?asis=` | 종류 미리보기: 파일로 판별한 종류(안 되면 기록된 것) `{ kind, saved, detected, evidence }` |
-| POST | `/api/scan` | AS-IS 스캔 `{ asis, exts, scanDirs }` — 종류를 파일로 판별해 기록하고 그 종류의 확장자로 스캔. `scanDirs`는 후공정만 쓰고 전공정은 무시. 전공정은 프로필 8번의 소스에 `entry: true`, 프로필(또는 8번 목록)이 없으면 `files: []` 와 `needProfile: 'missing'\|'noEntries'`, `javaFiles` |
+| POST | `/api/scan` | AS-IS 스캔 `{ asis, exts, scanDirs }` — 종류를 파일로 판별해 기록. `exts`·`scanDirs`는 후공정만 쓰고, 전공정은 늘 레포 전체 `.java`. 전공정 `files`는 컨트롤러만(`entry: true`, `entryBy: ['route'\|'name'\|'profile']`, `entries` = 등록문 수)이고 `javaFiles`(전체 .java 수), `profileEntries`(프로필 8번 수, 프로필 없으면 null). 컨트롤러가 하나도 없으면 `needProfile: 'missing'\|'noEntries'` |
 | GET·PUT | `/api/settings` | 콘솔 추가 환경변수 |
 | GET·POST | `/api/claude/llm` `/api/claude/test` | Claude Code가 쓰는 LLM, 실제 호출 테스트 |
 | GET | `/api/jobs` | 작업 목록 (예전 코드 작성 작업 기록도 보임) |

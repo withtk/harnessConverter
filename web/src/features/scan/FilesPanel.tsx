@@ -11,7 +11,7 @@ import { useJobRunning } from '../job';
 import { LEARN_MAX, LEARN_RECOMMENDED, useLearnStore, useLearnSync } from '../learn/learnStore';
 import { useProfileStore } from '../profile/profileStore';
 import { useConfigStore } from '../config/configStore';
-import { filterFiles, isEntry, isSecondary, selectedFiles, useScanStore } from './scanStore';
+import { filterFiles, isSecondary, selectedFiles, useScanStore } from './scanStore';
 import { FileRow } from './FileRow';
 import { FileTree } from './FileTree';
 import { allDirPaths, buildTree } from './buildFileTree';
@@ -21,18 +21,18 @@ const EMPTY = new Set<string>();
 type ViewMode = 'tree' | 'list';
 type Filter = 'todo' | 'analyzed' | 'all' | 'secondary';
 
-/** 목록 필터. 첫 번째가 할 일(기본값). 넷째는 종류마다: 후공정 = include 조각, 전공정 = 진입점이 아닌 내부 클래스 */
+/** 목록 필터. 첫 번째가 할 일(기본값). 후공정만 넷째 = include 조각 (전공정 목록은 컨트롤러뿐) */
 const filtersFor = (kind: AsisKind | ''): { value: Filter; label: string }[] =>
-  [{ value: 'todo', label: '미분석' }, { value: 'analyzed', label: '분석됨' }, { value: 'all', label: '전체' }, { value: 'secondary', label: kind === 'pre' ? '내부' : '조각' }];
+  [{ value: 'todo', label: '미분석' }, { value: 'analyzed', label: '분석됨' }, { value: 'all', label: '전체' }, ...(kind === 'pre' ? [] : [{ value: 'secondary' as const, label: '조각' }])];
 const COLOR = 'violet';
 
-function matches(f: FileEntry, filter: Filter, status: LearnStatus | null, kind: AsisKind | '', all: FileEntry[]) {
+function matches(f: FileEntry, filter: Filter, status: LearnStatus | null, kind: AsisKind | '') {
   if (filter === 'all') return true;
-  if (filter === 'secondary') return isSecondary(f, kind, all);
+  if (filter === 'secondary') return isSecondary(f, kind);
   const analyzed = !!status?.files[f.rel];
   if (filter === 'analyzed') return analyzed;
-  // 할 일 — 후공정 include 조각은 그것을 쓰는 화면과, 전공정 내부 클래스는 그것을 부르는 진입점과 함께 읽으므로 빼고
-  return !isSecondary(f, kind, all) && !analyzed;
+  // 할 일 — 후공정 include 조각은 그것을 쓰는 화면과 함께 읽으므로 빼고
+  return !isSecondary(f, kind) && !analyzed;
 }
 
 /** 이름(build·out·bin…) 때문에 건너뛴 폴더에 대상 파일이 있으면 알리고, 포함해서 다시 스캔할 수 있게 */
@@ -79,18 +79,16 @@ function SkippedDirsNotice() {
 
 
 /** 실행 전 주의 사항 — 실행 팝업에 보여 준다 */
-function runWarnings(files: string[], status: LearnStatus | null, secondary: number, kind: AsisKind | '', profileExists: boolean): string[] {
+function runWarnings(files: string[], status: LearnStatus | null, secondary: number, profileExists: boolean): string[] {
   const w: string[] = [];
   if (files.length > LEARN_RECOMMENDED) w.push(`한 번에 ${LEARN_RECOMMENDED}개 이하를 권장합니다. 많으면 종합(프로필 개정안) 품질이 떨어지고 검토하기 어렵습니다.`);
   if (!profileExists) w.push('전체 구조 프로필이 없습니다. 위의 "전체 구조 분석"을 먼저 하면 더 정확합니다.');
-  if (secondary) w.push(kind === 'pre'
-    ? `진입점(라우트·EventBus 수신)이 없는 내부 소스 ${secondary}개가 들어 있습니다. 내부 소스는 그것을 부르는 진입점과 함께 읽으므로 보통 따로 돌릴 필요가 없습니다.`
-    : `include 조각 ${secondary}개가 들어 있습니다. 조각은 그것을 불러 쓰는 화면과 함께 읽으므로 보통 따로 돌릴 필요가 없습니다.`);
+  if (secondary) w.push(`include 조각 ${secondary}개가 들어 있습니다. 조각은 그것을 불러 쓰는 화면과 함께 읽으므로 보통 따로 돌릴 필요가 없습니다.`);
   if (status?.pending.length) w.push(`${status.pending.map(p => p.toUpperCase()).join(', ')}의 프로필 개정안이 승인 대기 중입니다. 승인 전이라 지금 프로필로 실행합니다.`);
   return w;
 }
 
-/** 전공정인데 프로필(8. 진입점 파일)이 아직 없을 때: 목록 대신 전체 구조 분석을 권한다 */
+/** 전공정인데 컨트롤러를 하나도 못 찾았을 때: 전체 구조 분석(프로필 8. 진입점 파일)을 권한다 */
 function NeedProfile({ result }: { result: ScanResult }) {
   const analyze = useProfileStore(s => s.analyze);
   const starting = useProfileStore(s => s.starting);
@@ -98,10 +96,10 @@ function NeedProfile({ result }: { result: ScanResult }) {
   return (
     <Stack align="center" gap="xs" maw={360} mx="auto" ta="center">
       <Text size="sm">
-        {result.needProfile === 'missing' ? '전공정은 전체 구조 분석(프로필)을 먼저 합니다.' : '프로필에 "8. 진입점 파일"이 없습니다.'}
+        .java {result.javaFiles ?? 0}개에서 컨트롤러를 찾지 못했습니다.
       </Text>
       <Text size="xs" c="dimmed">
-        프로필이 이 레포의 진입점 파일(라우트·EventBus 수신을 처리하는 소스)을 뽑아 두면, 그 목록이 분석할 파일 목록이 됩니다. 지금 찾은 .java {result.javaFiles ?? 0}개
+        라우트·매핑·EventBus 수신 등록문이 있거나 이름이 …Controller.java 인 소스를 컨트롤러로 봅니다. 전체 구조 분석을 하면 프로필 "8. 진입점 파일"에 진입점 소스를 뽑아 두고, 그 목록이 파일 목록이 됩니다.
       </Text>
       <Button size="xs" loading={starting} disabled={running} onClick={() => void analyze()}>
         {result.needProfile === 'missing' ? '전체 구조 분석' : '전체 구조 다시 분석'}
@@ -127,7 +125,7 @@ export function FilesPanel() {
   const color = COLOR;
 
   const all = result?.files ?? [];
-  const visible = byPath.filter(f => matches(f, badge, status, kind, all));
+  const visible = byPath.filter(f => matches(f, badge, status, kind));
   const visibleChecked = visible.filter(f => checked.has(f.rel)).length;
   const tree = useMemo(() => buildTree(visible), [visible]);
   // 경로 필터를 쓰는 중이면 찾은 것이 다 보이게 모두 펼친다
@@ -157,8 +155,7 @@ export function FilesPanel() {
 
   const run = () => startAnalysis(files);
 
-  const secondaryCount = all.filter(f => isSecondary(f, kind, all)).length;
-  const entryCount = kind === 'pre' ? all.filter(isEntry).length : 0;
+  const secondaryCount = all.filter(f => isSecondary(f, kind)).length;
 
   return (
     <>
@@ -195,7 +192,9 @@ export function FilesPanel() {
           </Group>
         </Group>
         <Text size="xs" c="dimmed">
-          {result ? `보이는 ${visible.length} · 전체 ${result.files.length}개${result.exts ? ` (${result.exts})` : ''}${kind === 'pre' ? ` (진입점 ${entryCount} · 내부 ${secondaryCount})` : secondaryCount ? ` (조각 ${secondaryCount})` : ''}` : ''}
+          {result ? (kind === 'pre'
+            ? `보이는 ${visible.length} · 컨트롤러 ${result.files.length}개 (.java ${result.javaFiles ?? result.files.length}개 중)`
+            : `보이는 ${visible.length} · 전체 ${result.files.length}개${result.exts ? ` (${result.exts})` : ''}${secondaryCount ? ` (조각 ${secondaryCount})` : ''}`) : ''}
         </Text>
       </Group>
       <ListPanel
@@ -253,7 +252,7 @@ export function startAnalysis(files: string[]) {
   const status = useLearnStore.getState().status;
   const all = useScanStore.getState().result?.files ?? [];
   const kind = useConfigStore.getState().cfg.kind;
-  const secondary = new Set(all.filter(f => isSecondary(f, kind, all)).map(f => f.rel));
-  const warnings = runWarnings(files, status, files.filter(r => secondary.has(r)).length, kind, !!useProfileStore.getState().info?.exists);
+  const secondary = new Set(all.filter(f => isSecondary(f, kind)).map(f => f.rel));
+  const warnings = runWarnings(files, status, files.filter(r => secondary.has(r)).length, !!useProfileStore.getState().info?.exists);
   void useLearnStore.getState().start(files, warnings);
 }

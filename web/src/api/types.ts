@@ -109,8 +109,10 @@ export interface FileEntry {
   includedCount?: number;
   /** 전공정: 이 소스의 진입점 등록문 수(라우트·EventBus 수신, 정규식으로 센 것) */
   entries?: number;
-  /** 전공정: 프로필 "8. 진입점 파일"에 있는 소스 — 분석할 파일. 없으면 내부 소스 */
+  /** 전공정: 컨트롤러(진입점) 소스 — 전공정 목록에는 이것만 온다 */
   entry?: boolean;
+  /** 전공정: 컨트롤러로 본 까닭. route = 라우트·매핑·EventBus 등록문, name = …Controller.java, profile = 프로필 "8. 진입점 파일" */
+  entryBy?: ('route' | 'name' | 'profile')[];
 }
 
 export interface WalkResult {
@@ -128,16 +130,18 @@ export interface ScanResult extends WalkResult {
   skippedDirs?: { rel: string; count: number }[];
   /** 이번 스캔의 대상 폴더 (비었으면 AS-IS 전체) */
   scanDirs?: string[];
-  /** 실제로 쓴 확장자 (자동이면 종류대로: 후공정 .jsp, 전공정 .java) */
+  /** 실제로 쓴 확장자 (전공정은 늘 .java, 후공정은 설정이 비었으면 .jsp) */
   exts?: string;
   /** 확장자를 비워 자동으로 정했는지 */
   autoExts?: boolean;
   /** 건너뛰는 이름이지만 이번에 포함해 스캔한 폴더 */
   includedDirs?: string[];
-  /** 전공정: 분석할 파일 목록은 프로필 "8. 진입점 파일"이 정한다. 프로필이 없거나(missing) 그 목록이 없으면(noEntries) 파일 목록이 비어 있다 */
+  /** 전공정: 컨트롤러를 하나도 못 찾았을 때만. 프로필이 없음(missing) / 프로필에 8번 목록이 없음(noEntries) */
   needProfile?: 'missing' | 'noEntries';
-  /** needProfile 일 때: 찾은 .java 수 (목록에는 안 보임) */
+  /** 전공정: 레포 전체 .java 수 (목록에는 컨트롤러만) */
   javaFiles?: number;
+  /** 전공정: 프로필 "8. 진입점 파일"의 소스 수. 프로필이 없으면 null */
+  profileEntries?: number | null;
 }
 
 export interface DirListing {

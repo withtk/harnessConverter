@@ -47,11 +47,12 @@ export const useScanStore = create<ScanState>()((set, get) => ({
         checked: same ? new Set([...checked].filter(x => rels.has(x))) : new Set(),
         focus: same && focus && rels.has(focus) ? focus : null,
       });
-      if (r.needProfile) toast(`전공정 · .java ${r.javaFiles ?? 0}개. ${r.needProfile === 'missing' ? '전체 구조 분석(프로필)을 먼저 하면' : '프로필에 "8. 진입점 파일"이 없습니다. 전체 구조를 다시 분석하면'} 분석할 파일 목록이 나옵니다`);
-      else if (!same) {
-        const sub = r.kind === 'pre'
-          ? (n => (n ? ` (그중 진입점 ${n}개)` : ''))(r.files.filter(isEntry).length)
-          : (n => (n ? ` (그중 include 조각 ${n}개)` : ''))(r.files.filter(isFragment).length);
+      if (r.kind === 'pre' && !same) {
+        toast(r.files.length
+          ? `전공정 · 컨트롤러 ${r.files.length}개 (.java ${r.javaFiles ?? 0}개 중)${r.profileEntries == null ? '. 전체 구조 분석을 하면 프로필이 놓친 진입점을 더합니다' : ''}`
+          : `전공정 · .java ${r.javaFiles ?? 0}개에서 컨트롤러를 못 찾았습니다. 전체 구조 분석을 하면 프로필 "8. 진입점 파일"로 목록을 만듭니다`);
+      } else if (!same) {
+        const sub = (n => (n ? ` (그중 include 조각 ${n}개)` : ''))(r.files.filter(isFragment).length);
         toast(`${KIND_LABEL[r.kind]} · ${r.exts ?? ''} 파일 ${r.files.length}개를 찾았습니다${sub}`);
       }
       ok = true;
@@ -76,11 +77,8 @@ export const useScanStore = create<ScanState>()((set, get) => ({
 
 /** 후공정: 다른 JSP 가 include 하는 파일 — 화면이 아니라 조각 */
 export const isFragment = (f: FileEntry) => !!f.includedCount;
-/** 전공정: 프로필 "8. 진입점 파일"에 있는 소스 */
-export const isEntry = (f: FileEntry) => !!f.entry;
-/** 따로 분석할 필요가 보통 없는 파일: 후공정은 include 조각, 전공정은 프로필 진입점 목록에 없는 내부 소스 */
-export const isSecondary = (f: FileEntry, kind: AsisKind | '', files: FileEntry[]) =>
-  kind === 'pre' ? !f.entry && files.some(isEntry) : isFragment(f);
+/** 따로 분석할 필요가 보통 없는 파일: 후공정 include 조각. 전공정 목록은 컨트롤러뿐이라 없다 */
+export const isSecondary = (f: FileEntry, kind: AsisKind | '') => kind !== 'pre' && isFragment(f);
 
 /** 필터에 맞는 파일 */
 export const filterFiles = (s: Pick<ScanState, 'result' | 'filter'>) => {
