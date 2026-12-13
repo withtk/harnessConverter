@@ -8,28 +8,36 @@ import { useConfigStore } from '../config/configStore';
 import { DocView } from '../doc/DocView';
 import { useDocStore } from '../doc/docStore';
 import { PROFILE_RULE, ValidationView } from '../profile/ProfileModal';
+import { useJobRunning } from '../job';
+import { startAnalysis } from '../scan/FilesPanel';
 import { useScanStore } from '../scan/scanStore';
-import { ROUND_COLOR, ROUND_LABEL, useLearnStore } from './learnStore';
+import { LEARN_MAX, ROUND_COLOR, ROUND_LABEL, useLearnStore } from './learnStore';
 
-/** "다음 라운드 추천" JSP — 누르면 목록에서 선택 */
+/** "다음 라운드 추천" 파일 — 누르면 분석 현황 표에서 펼치고, 버튼으로 아직 분석 안 한 것을 바로 분석 */
 function Recommend({ paths }: { paths: string[] }) {
-  const setChecked = useScanStore(s => s.setChecked);
   const result = useScanStore(s => s.result);
-  const checked = useScanStore(s => s.checked);
+  const setFocus = useScanStore(s => s.setFocus);
+  const analyzed = useLearnStore(s => s.status?.files);
+  const running = useJobRunning();
   if (!paths.length) return null;
-  const pick = (p: string) => {
-    if (!result?.files.some(f => f.rel === p)) return void toast(`목록에 없습니다: ${p} — 분석할 폴더 밖이거나 스캔 전입니다`);
-    setChecked([p], true);
-    toast(`목록에서 선택: ${p}`);
+  const known = paths.filter(p => result?.files.some(f => f.rel === p));
+  const todo = known.filter(p => !analyzed?.[p]).slice(0, LEARN_MAX);
+  const show = (p: string) => {
+    if (!known.includes(p)) return void toast(`목록에 없습니다: ${p} — 분석할 폴더 밖이거나 스캔 전입니다`);
+    setFocus(p);
+    toast(analyzed?.[p] ? `분석 현황 표에서 펼침: ${p}` : `아직 분석하지 않은 파일입니다: ${p}`);
   };
   return (
     <Group gap={6} mb="xs">
-      <Text size="xs" c="dimmed">다음에 분석할 파일 추천 (누르면 목록에서 선택):</Text>
+      <Text size="xs" c="dimmed">다음에 분석할 파일 추천:</Text>
       {paths.map(p => (
-        <Badge key={p} variant={checked.has(p) ? 'filled' : 'light'} color="violet" tt="none" fw={500} style={{ cursor: 'pointer' }} onClick={() => pick(p)}>
-          {checked.has(p) ? '✔ ' : ''}{p}
+        <Badge key={p} variant={analyzed?.[p] ? 'filled' : 'light'} color="violet" tt="none" fw={500} style={{ cursor: 'pointer' }} onClick={() => show(p)}>
+          {analyzed?.[p] ? '✔ ' : ''}{p}
         </Badge>
       ))}
+      {todo.length > 0 && (
+        <Button size="compact-xs" color="violet" disabled={running} onClick={() => startAnalysis(todo)}>미분석 {todo.length}개 분석</Button>
+      )}
     </Group>
   );
 }

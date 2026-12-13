@@ -342,11 +342,25 @@ export interface RoundDetail {
   recommend: string[];
   profileChanged: boolean;
 }
+/** 분석 노트 요지 — 서버가 노트에서 뽑은 것 (LLM 없음) */
+export interface NoteDigest {
+  /** 1. 요약 첫 줄 */
+  summary: string;
+  /** 서버 호출(후공정 3번)·진입점(전공정 2번) 표의 URL·경로. trigger = 후공정 트리거 칸 */
+  apis: { api: string; trigger: string }[];
+  /** 호출 사슬(4번)의 파일 — 컨트롤러·서비스·DAO 등 비즈니스 로직 */
+  logic: string[];
+  /** 데이터(후공정 5번, 전공정 6번)의 파일 — SQL 매퍼·외부 연동 */
+  data: string[];
+  /** TO-BE 설계안의 API 행 수 */
+  tobeApis: number;
+}
+
 export interface LearnStatus {
   rounds: number;
   pending: string[];
   running: string[];
-  files: Record<string, { round: string; n: number }>;
+  files: Record<string, { round: string; n: number; digest?: NoteDigest }>;
   learned: number;
   /** 이 AS-IS의 분석 결과 폴더 (콘솔 기준, 예: .profiles/asis-1a2b3c4d5e) */
   dir?: string;

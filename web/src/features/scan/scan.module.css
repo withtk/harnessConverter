@@ -1,33 +1,97 @@
-/* 이관·학습 실행 — 화면에서 가장 중요한 버튼이라 크고 진하게, 살짝 떠 보이게 */
-.runButton {
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  padding-inline: 18px;
-  box-shadow: 0 2px 8px rgb(37 99 235 / 0.35);
-  transition: transform 120ms ease, box-shadow 120ms ease;
-
-  &:not(:disabled, [data-disabled]):hover {
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px rgb(37 99 235 / 0.45);
-  }
-
-  &:not(:disabled, [data-disabled]):active {
-    transform: translateY(0);
-  }
-
-  &:disabled,
-  &[data-disabled] {
-    box-shadow: none;
-  }
+/* 분석 현황 표: 창 높이를 채우고 표만 스크롤 */
+.panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-/* 단계 화면의 JSP 목록: 남은 높이를 채우고 그 안에서 스크롤 (좁은 화면에선 60vh까지) */
-.list {
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+
+.progress {
+  flex: 1 1 320px;
+  min-width: 240px;
+}
+
+.tableWrap {
   flex: 1 1 0;
   min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
 
   @media (max-width: 62em) {
     flex: none;
-    min-height: 200px;
+    max-height: 70vh;
   }
+}
+
+.table {
+  table-layout: fixed;
+  min-width: 680px;
+}
+
+.rowDone {
+  cursor: pointer;
+}
+
+.rowDone[data-open] {
+  background: var(--mantine-color-violet-light);
+}
+
+.rowTodo td {
+  opacity: 0.92;
+}
+
+.detailRow {
+  background: var(--mantine-color-violet-light);
+
+  &:hover {
+    background: var(--mantine-color-violet-light) !important;
+  }
+}
+
+.detail {
+  padding: 4px 0 8px;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+
+  @media (max-width: 62em) {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 상태 점: 분석됨 보라, 미분석 빈 원, 분석 중 노랑 */
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--mantine-color-gray-5);
+
+  &[data-state='done'] {
+    background: var(--mantine-color-violet-6);
+    border-color: var(--mantine-color-violet-6);
+  }
+
+  &[data-state='busy'] {
+    background: var(--mantine-color-yellow-5);
+    border-color: var(--mantine-color-yellow-5);
+  }
+}
+
+/* 폴더 머리줄 */
+.groupRow td {
+  background: var(--mantine-color-default-hover);
+  padding-block: 4px;
 }

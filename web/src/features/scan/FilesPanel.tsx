@@ -1,39 +1,34 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Alert, Badge, Button, Group, SegmentedControl, Stack, Text } from '@mantine/core';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Alert, Anchor, Badge, Button, Group, Progress, SegmentedControl, Stack, Table, Text } from '@mantine/core';
 import { useShallow } from 'zustand/react/shallow';
-import { CheckField, HelpTip, ListPanel, TextField, Toolbar } from '@/components';
+import { HelpTip, TextField } from '@/components';
 import { useUiStore } from '@/app/uiStore';
-import { storage } from '@/lib/storage';
 import { toast } from '@/lib/notify';
-import type { AsisKind, FileEntry, LearnStatus, ScanResult } from '@/api/types';
-import { IconPlayerPlay } from '@/components/icons';
-import { useJobRunning } from '../job';
-import { LEARN_MAX, LEARN_RECOMMENDED, useLearnStore, useLearnSync } from '../learn/learnStore';
+import type { AsisKind, FileEntry, LearnStatus, NoteDigest, ScanResult } from '@/api/types';
+import { IconChevronDown, IconChevronRight, IconFileSearch, IconPlayerPlay } from '@/components/icons';
+import { useJobRunning, useJobStore } from '../job';
+import { openDoc } from '../doc/docStore';
+import { LEARN_RECOMMENDED, useLearnStore, useLearnSync } from '../learn/learnStore';
 import { useProfileStore } from '../profile/profileStore';
 import { useConfigStore } from '../config/configStore';
-import { filterFiles, isSecondary, selectedFiles, useScanStore } from './scanStore';
-import { FileRow } from './FileRow';
-import { FileTree } from './FileTree';
-import { allDirPaths, buildTree } from './buildFileTree';
+import { asisDoc, noteDoc } from './docRefs';
+import { filterFiles, isSecondary, useScanStore } from './scanStore';
 import classes from './scan.module.css';
 
-const EMPTY = new Set<string>();
-type ViewMode = 'tree' | 'list';
-type Filter = 'todo' | 'analyzed' | 'all' | 'secondary';
+type Filter = 'all' | 'todo' | 'analyzed';
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'all', label: '전체' },
+  { value: 'todo', label: '미분석' },
+  { value: 'analyzed', label: '분석됨' },
+];
+/** 한 칸에 미리 보여 줄 항목 수 (나머지는 행을 펼치면 다 보인다) */
+const PREVIEW = 2;
 
-/** 목록 필터. 첫 번째가 할 일(기본값). 후공정만 넷째 = include 조각 (전공정 목록은 컨트롤러뿐) */
-const filtersFor = (kind: AsisKind | ''): { value: Filter; label: string }[] =>
-  [{ value: 'todo', label: '미분석' }, { value: 'analyzed', label: '분석됨' }, { value: 'all', label: '전체' }, ...(kind === 'pre' ? [] : [{ value: 'secondary' as const, label: '조각' }])];
-const COLOR = 'violet';
-
-function matches(f: FileEntry, filter: Filter, status: LearnStatus | null, kind: AsisKind | '') {
-  if (filter === 'all') return true;
-  if (filter === 'secondary') return isSecondary(f, kind);
-  const analyzed = !!status?.files[f.rel];
-  if (filter === 'analyzed') return analyzed;
-  // 할 일 — 후공정 include 조각은 그것을 쓰는 화면과 함께 읽으므로 빼고
-  return !isSecondary(f, kind) && !analyzed;
-}
+const baseName = (p: string) => p.slice(p.replace(/\\/g, '/').lastIndexOf('/') + 1);
+const dirName = (p: string) => {
+  const i = p.replace(/\\/g, '/').lastIndexOf('/');
+  return i < 0 ? '' : p.slice(0, i + 1);
+};
 
 /** 이름(build·out·bin…) 때문에 건너뛴 폴더에 대상 파일이 있으면 알리고, 포함해서 다시 스캔할 수 있게 */
 function SkippedDirsNotice() {
@@ -77,7 +72,6 @@ function SkippedDirsNotice() {
   );
 }
 
-
 /** 실행 전 주의 사항 — 실행 팝업에 보여 준다 */
 function runWarnings(files: string[], status: LearnStatus | null, secondary: number, profileExists: boolean): string[] {
   const w: string[] = [];
@@ -94,10 +88,8 @@ function NeedProfile({ result }: { result: ScanResult }) {
   const starting = useProfileStore(s => s.starting);
   const running = useJobRunning();
   return (
-    <Stack align="center" gap="xs" maw={360} mx="auto" ta="center">
-      <Text size="sm">
-        .java {result.javaFiles ?? 0}개에서 컨트롤러를 찾지 못했습니다.
-      </Text>
+    <Stack align="center" gap="xs" maw={360} mx="auto" ta="center" py="xl">
+      <Text size="sm">.java {result.javaFiles ?? 0}개에서 컨트롤러를 찾지 못했습니다.</Text>
       <Text size="xs" c="dimmed">
         라우트·매핑·EventBus 수신 등록문이 있거나 이름이 …Controller.java 인 소스를 컨트롤러로 봅니다. 전체 구조 분석을 하면 프로필 "8. 진입점 파일"에 진입점 소스를 뽑아 두고, 그 목록이 파일 목록이 됩니다.
       </Text>
@@ -108,147 +100,245 @@ function NeedProfile({ result }: { result: ScanResult }) {
   );
 }
 
-/** 왼쪽: 파일 목록 (후공정 JSP · 전공정 .java). 행을 누르면 오른쪽에 상세, 체크한 것을 분석 */
-export function FilesPanel() {
-  useLearnSync();
-  const { result, checked, filter, setFilter, setChecked, focus, setFocus } = useScanStore();
-  const byPath = useScanStore(useShallow(filterFiles));
-  const running = useJobRunning();
-  const status = useLearnStore(s => s.status);
-  const starting = useLearnStore(s => s.starting);
-  const openProject = useUiStore(s => s.openProject);
-  const kind = useConfigStore(s => s.cfg.kind);
-  const [badge, setBadge] = useState<Filter>('todo');
-  const [view, setViewState] = useState<ViewMode>(() => (storage.get<string>('fileView', 'tree') === 'list' ? 'list' : 'tree'));
-  const setView = (v: ViewMode) => { storage.set('fileView', v); setViewState(v); };
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const color = COLOR;
+/** 지금 실행 중인 분석 작업이 다루는 파일 */
+function useRunningFiles() {
+  const key = useJobStore(s => {
+    const j = s.job;
+    if (!j || j.config.kind !== 'learn') return '';
+    return j.tasks.filter(t => t.role !== 'merge' && (t.status === 'running' || t.status === 'queued')).map(t => t.file).join('\n');
+  });
+  return useMemo(() => new Set(key ? key.split('\n') : []), [key]);
+}
 
-  const all = result?.files ?? [];
-  const visible = byPath.filter(f => matches(f, badge, status, kind));
-  const visibleChecked = visible.filter(f => checked.has(f.rel)).length;
-  const tree = useMemo(() => buildTree(visible), [visible]);
-  // 경로 필터를 쓰는 중이면 찾은 것이 다 보이게 모두 펼친다
-  const effectiveCollapsed = filter.trim() ? EMPTY : collapsed;
-  const toggleDir = useCallback((path: string) => setCollapsed(s => {
-    const next = new Set(s);
-    if (!next.delete(path)) next.add(path);
-    return next;
-  }), []);
-  const renderFile = (f: FileEntry, label?: string, depth?: number) => (
-    <FileRow
-      key={f.rel}
-      file={f}
-      checked={checked.has(f.rel)}
-      onToggle={setChecked}
-      focused={focus === f.rel}
-      onFocus={setFocus}
-      analyzed={status?.files[f.rel]?.round}
-      label={label}
-      depth={depth}
-    />
-  );
-  const allOn = visible.length > 0 && visibleChecked === visible.length;
-  const files = selectedFiles({ result, checked });
-  const n = files.length;
-  const tooMany = n > LEARN_MAX;
-
-  const run = () => startAnalysis(files);
-
-  const secondaryCount = all.filter(f => isSecondary(f, kind)).length;
-
+/** 칸 하나: 앞 몇 개만, 나머지는 "+n" */
+function Preview({ items, mono = true, title }: { items: string[]; mono?: boolean; title?: (s: string) => string }) {
+  if (!items.length) return <Text size="xs" c="dimmed">없음</Text>;
   return (
-    <>
-      <SkippedDirsNotice />
-      <Toolbar wrap="nowrap">
-        <Group gap={4} wrap="nowrap">
-          <SegmentedControl size="xs" value={badge} onChange={v => setBadge(v as Filter)} data={filtersFor(kind)} aria-label="목록 필터" />
-          <HelpTip help="fileFilter" />
-        </Group>
-        <TextField mono flex={1} miw={120} placeholder="경로 필터 (예: board/)" value={filter} onChange={setFilter} />
-      </Toolbar>
-      <Group gap="xs" mb={6} justify="space-between" wrap="wrap">
-        <Group gap={10}>
-          <CheckField
-            label="모두 선택"
-            value={allOn}
-            indeterminate={visibleChecked > 0 && !allOn}
-            onChange={on => setChecked(visible.map(f => f.rel), on)}
-          />
-          <Group gap={4}>
-            <SegmentedControl
-              size="xs"
-              value={view}
-              onChange={v => setView(v as ViewMode)}
-              data={[{ value: 'tree', label: '폴더별' }, { value: 'list', label: '목록' }]}
-              aria-label="보기 방식"
-            />
-            {view === 'tree' && visible.length > 0 && (
-              <>
-                <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setCollapsed(new Set())}>모두 펼치기</Button>
-                <Button size="compact-xs" variant="subtle" color="gray" disabled={!!filter.trim()} onClick={() => setCollapsed(new Set(allDirPaths(tree)))}>모두 접기</Button>
-              </>
-            )}
-          </Group>
-        </Group>
-        <Text size="xs" c="dimmed">
-          {result ? (kind === 'pre'
-            ? `보이는 ${visible.length} · 컨트롤러 ${result.files.length}개 (.java ${result.javaFiles ?? result.files.length}개 중)`
-            : `보이는 ${visible.length} · 전체 ${result.files.length}개${result.exts ? ` (${result.exts})` : ''}${secondaryCount ? ` (조각 ${secondaryCount})` : ''}`) : ''}
-        </Text>
-      </Group>
-      <ListPanel
-        className={classes.list}
-        mah={{ base: '60vh', md: 'none' }}
-        empty={
-          !result ? (
-            <Stack align="center" gap="xs">
-              <Text size="sm" c="dimmed">아직 연 프로젝트가 없습니다</Text>
-              <Button size="xs" onClick={openProject}>프로젝트 열기</Button>
-            </Stack>
-          ) : result.needProfile ? (
-            <NeedProfile result={result} />
-          ) : !visible.length && (result.files.length ? '이 필터에 맞는 파일이 없습니다' : '대상 파일이 없습니다')
-        }
-      >
-        {view === 'tree' ? (
-          <FileTree node={tree} checked={checked} collapsed={effectiveCollapsed} onToggleDir={toggleDir} onCheck={setChecked} renderFile={renderFile} />
-        ) : (
-          visible.map(f => renderFile(f))
-        )}
-      </ListPanel>
-      <Group mt="sm" gap="xs" wrap="wrap">
-        <Text size="sm" c={tooMany ? 'red' : undefined}>
-          <b>{files.length}</b>개 선택
-          <Text span size="xs" c="dimmed">
-            {` · 권장 1~${LEARN_RECOMMENDED}개, 최대 ${LEARN_MAX}개`}
-          </Text>
-        </Text>
-        {files.length > 0 && (
-          <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setChecked(files, false)}>선택 해제</Button>
-        )}
-        <Toolbar.Spacer />
-        <Button
-          variant="filled"
-          color={color}
-          className={classes.runButton}
-          leftSection={<IconPlayerPlay size={16} fill="currentColor" />}
-          rightSection={<Badge size="md" variant="white" color={color} circle={n < 10}>{n}</Badge>}
-          loading={starting}
-          disabled={!n || running || tooMany}
-          title={running ? '실행 중인 작업이 끝나면 누를 수 있습니다' : tooMany ? `분석은 한 번에 ${LEARN_MAX}개까지` : !n ? '왼쪽 체크박스로 파일을 고르세요' : undefined}
-          onClick={run}
-        >
-          분석 실행
-        </Button>
-      </Group>
-    </>
+    <Stack gap={0}>
+      {items.slice(0, PREVIEW).map(s => (
+        <Text key={s} size="xs" ff={mono ? 'monospace' : undefined} truncate="end" title={title ? title(s) : s}>{s}</Text>
+      ))}
+      {items.length > PREVIEW && <Text size="xs" c="dimmed">+{items.length - PREVIEW}</Text>}
+    </Stack>
   );
 }
 
-/** files 를 분석: 주의 사항을 모아 실행 팝업으로 넘긴다 (목록의 실행 버튼과 오른쪽 상세의 "이 파일 분석"이 같이 쓴다) */
+/** 펼친 행: 노트 요지 전부 + 노트·원문 열기 + 다시 분석 */
+function DigestDetail({ rel, round, digest, file, kind, running, onFocus }: {
+  rel: string; round: string; digest?: NoteDigest; file: FileEntry; kind: AsisKind | ''; running: boolean; onFocus: (rel: string) => void;
+}) {
+  const List = ({ title, items }: { title: string; items: string[] }) => (
+    <div>
+      <Text size="xs" fw={700} c="dimmed" mb={2}>{title} ({items.length})</Text>
+      {items.length ? items.map(p => <Text key={p} size="xs" ff="monospace" style={{ overflowWrap: 'anywhere' }}>{p}</Text>) : <Text size="xs" c="dimmed">없음</Text>}
+    </div>
+  );
+  return (
+    <Stack gap="sm" className={classes.detail}>
+      {digest?.summary && <Text size="sm">{digest.summary}</Text>}
+      <div className={classes.detailGrid}>
+        <div>
+          <Text size="xs" fw={700} c="dimmed" mb={2}>{kind === 'pre' ? '진입점 (API)' : '서버 호출 (API)'} ({digest?.apis.length ?? 0})</Text>
+          {digest?.apis.length
+            ? digest.apis.map((a, i) => (
+              <Text key={i} size="xs" style={{ overflowWrap: 'anywhere' }}>
+                <Text span ff="monospace" size="xs">{a.api}</Text>
+                {a.trigger && <Text span c="dimmed" size="xs"> · {a.trigger}</Text>}
+              </Text>
+            ))
+            : <Text size="xs" c="dimmed">없음</Text>}
+        </div>
+        <List title="비즈니스 로직 (호출 사슬)" items={digest?.logic ?? []} />
+        <List title="데이터 (SQL·외부 연동)" items={digest?.data ?? []} />
+      </div>
+      {!!digest?.tobeApis && <Text size="xs" c="dimmed">TO-BE 설계안 API {digest.tobeApis}개 — 노트 전문에서 확인</Text>}
+      {!!file.includedBy?.length && (
+        <Text size="xs" c="dimmed">
+          이 파일을 include 하는 화면:{' '}
+          {file.includedBy.map(p => <Anchor key={p} component="button" size="xs" ff="monospace" mr={6} onClick={() => onFocus(p)}>{p}</Anchor>)}
+        </Text>
+      )}
+      <Group gap="xs">
+        <Button size="xs" variant="light" color="violet" leftSection={<IconFileSearch size={14} />} onClick={() => openDoc(noteDoc(rel, round))}>노트 전문 ({round.toUpperCase()})</Button>
+        <Button size="xs" variant="default" onClick={() => openDoc(asisDoc(rel))}>AS-IS 원문</Button>
+        <Button size="xs" variant="subtle" color="gray" disabled={running} onClick={() => startAnalysis([rel])}>다시 분석</Button>
+      </Group>
+    </Stack>
+  );
+}
+
+/** 본문: 분석 대상 파일(후공정 화면 JSP · 전공정 컨트롤러) 전체를 한 표로 — 분석됐으면 결과 요지, 아니면 분석 버튼 */
+export function FilesPanel() {
+  useLearnSync();
+  const result = useScanStore(s => s.result);
+  const filter = useScanStore(s => s.filter);
+  const setFilter = useScanStore(s => s.setFilter);
+  const focus = useScanStore(s => s.focus);
+  const setFocus = useScanStore(s => s.setFocus);
+  const byPath = useScanStore(useShallow(filterFiles));
+  const status = useLearnStore(s => s.status);
+  const openProject = useUiStore(s => s.openProject);
+  const kind = useConfigStore(s => s.cfg.kind);
+  const jobRunning = useJobRunning();
+  const runningFiles = useRunningFiles();
+  const [show, setShow] = useState<Filter>('all');
+
+  const all = result?.files ?? [];
+  const targets = all.filter(f => !isSecondary(f, kind));
+  const fragments = all.length - targets.length;
+  const analyzedCount = targets.filter(f => status?.files[f.rel]).length;
+  const pct = targets.length ? Math.round((analyzedCount / targets.length) * 100) : 0;
+  // 펼친 조각(include 한 화면에서 링크로 온 것)은 목록에 없어도 보이게
+  const rows = byPath.filter(f => {
+    if (isSecondary(f, kind) && f.rel !== focus) return false;
+    const done = !!status?.files[f.rel];
+    return show === 'all' || (show === 'analyzed' ? done : !done);
+  });
+  // 폴더별 묶음 머리줄: 보이는 행 기준 분석 수
+  const groups = new Map<string, { done: number; total: number }>();
+  for (const f of rows) {
+    const g = groups.get(dirName(f.rel)) ?? { done: 0, total: 0 };
+    g.total++;
+    if (status?.files[f.rel]) g.done++;
+    groups.set(dirName(f.rel), g);
+  }
+  const unit = kind === 'pre' ? '컨트롤러' : '화면';
+  const toggle = (rel: string) => setFocus(focus === rel ? null : rel);
+  // 완료 목록·분석 기록에서 파일을 고르면 그 행이 보이게 스크롤
+  useEffect(() => {
+    if (!focus) return;
+    document.querySelector(`tr[data-rel="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [focus]);
+
+  if (!result) {
+    return (
+      <Stack align="center" gap="xs" py="xl">
+        <Text size="sm" c="dimmed">아직 연 프로젝트가 없습니다</Text>
+        <Button size="xs" onClick={openProject}>프로젝트 열기</Button>
+      </Stack>
+    );
+  }
+
+  return (
+    <div className={classes.panel}>
+      <SkippedDirsNotice />
+      <div className={classes.head}>
+        <Group gap="xs" wrap="nowrap" className={classes.progress}>
+          <Text size="sm" fw={700} style={{ whiteSpace: 'nowrap' }}>{unit} {analyzedCount} / {targets.length} 분석됨</Text>
+          <Progress value={pct} color="violet" size="md" radius="xl" flex={1} miw={80} aria-label="분석 진행률" />
+          <Text size="xs" c="dimmed">{pct}%</Text>
+        </Group>
+        <Group gap={4} wrap="nowrap">
+          <SegmentedControl size="xs" value={show} onChange={v => setShow(v as Filter)} data={FILTERS} aria-label="목록 필터" />
+          <HelpTip help="fileFilter" />
+        </Group>
+        <TextField mono w={220} placeholder="경로 필터 (예: board/)" value={filter} onChange={setFilter} />
+      </div>
+
+      {result.needProfile ? <NeedProfile result={result} /> : (
+        <div className={classes.tableWrap}>
+          <Table stickyHeader highlightOnHover verticalSpacing={6} className={classes.table}>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th w={28} />
+                <Table.Th>{kind === 'pre' ? '컨트롤러 (.java)' : '화면 (JSP)'}</Table.Th>
+                <Table.Th w="22%">{kind === 'pre' ? '진입점 (API)' : '서버 호출 (API)'}</Table.Th>
+                <Table.Th w="22%">비즈니스 로직</Table.Th>
+                <Table.Th w="15%">데이터</Table.Th>
+                <Table.Th w={84} />
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {rows.map((f, i) => {
+                const st = status?.files[f.rel];
+                const dir = dirName(f.rel);
+                const g = i === 0 || dirName(rows[i - 1].rel) !== dir ? groups.get(dir) : undefined;
+                const d = st?.digest;
+                const busy = runningFiles.has(f.rel);
+                const open = focus === f.rel && !!st;
+                return (
+                  <Fragment key={f.rel}>
+                    {g && (
+                      <Table.Tr className={classes.groupRow}>
+                        <Table.Td colSpan={6}>
+                          <Text size="xs" ff="monospace" fw={600} span>{dir || './'}</Text>
+                          <Text size="xs" c="dimmed" span ml={8}>{g.done} / {g.total} 분석됨</Text>
+                        </Table.Td>
+                      </Table.Tr>
+                    )}
+                    <Table.Tr data-rel={f.rel} className={st ? classes.rowDone : classes.rowTodo} data-open={open || undefined} onClick={st ? () => toggle(f.rel) : undefined}>
+                      <Table.Td>{st ? (open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />) : null}</Table.Td>
+                      <Table.Td title={f.rel}>
+                        <Group gap={6} wrap="nowrap">
+                          <span className={classes.dot} data-state={busy ? 'busy' : st ? 'done' : 'todo'} />
+                          <Text size="sm" fw={600} ff="monospace" truncate="start" miw={0}>{baseName(f.rel)}</Text>
+                          {f.entryBy?.includes('route') && (
+                            <Badge size="xs" variant="light" color="teal" tt="none" style={{ flex: 'none' }} title={`라우트·매핑·EventBus 수신 등록문 ${f.entries}개`}>라우트 {f.entries}</Badge>
+                          )}
+                          {f.entryBy?.includes('profile') && (
+                            <Badge size="xs" variant="light" color="blue" tt="none" style={{ flex: 'none' }} title={'프로필 "8. 진입점 파일"에 있는 소스'}>프로필</Badge>
+                          )}
+                        </Group>
+                      </Table.Td>
+                      {st ? (
+                        <>
+                          <Table.Td><Preview items={(d?.apis ?? []).map(a => a.api)} /></Table.Td>
+                          <Table.Td><Preview items={(d?.logic ?? []).map(baseName)} title={s => d?.logic.find(p => baseName(p) === s) ?? s} /></Table.Td>
+                          <Table.Td><Preview items={(d?.data ?? []).map(baseName)} title={s => d?.data.find(p => baseName(p) === s) ?? s} /></Table.Td>
+                          <Table.Td ta="right">
+                            {busy
+                              ? <Badge size="sm" color="yellow" variant="light" tt="none">분석 중</Badge>
+                              : <Badge size="sm" color="violet" variant="light" tt="none">{st.round.toUpperCase()}</Badge>}
+                          </Table.Td>
+                        </>
+                      ) : (
+                        <>
+                          <Table.Td colSpan={3}><Text size="xs" c="dimmed">{busy ? '분석하는 중입니다' : '아직 분석하지 않았습니다'}</Text></Table.Td>
+                          <Table.Td ta="right">
+                            {busy
+                              ? <Badge size="sm" color="yellow" variant="light" tt="none">분석 중</Badge>
+                              : (
+                                <Button size="compact-xs" color="violet" leftSection={<IconPlayerPlay size={11} fill="currentColor" />} disabled={jobRunning} title={jobRunning ? '실행 중인 작업이 끝나면 누를 수 있습니다' : undefined} onClick={() => startAnalysis([f.rel])}>
+                                  분석
+                                </Button>
+                              )}
+                          </Table.Td>
+                        </>
+                      )}
+                    </Table.Tr>
+                    {open && st && (
+                      <Table.Tr className={classes.detailRow}>
+                        <Table.Td />
+                        <Table.Td colSpan={5}>
+                          <DigestDetail rel={f.rel} round={st.round} digest={d} file={f} kind={kind} running={jobRunning} onFocus={setFocus} />
+                        </Table.Td>
+                      </Table.Tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </Table.Tbody>
+          </Table>
+          {!rows.length && (
+            <Text size="sm" c="dimmed" ta="center" py="xl">
+              {targets.length ? '이 필터에 맞는 파일이 없습니다' : '대상 파일이 없습니다'}
+            </Text>
+          )}
+        </div>
+      )}
+      <Text size="xs" c="dimmed" mt={6}>
+        {kind === 'pre'
+          ? `컨트롤러 ${all.length}개 (.java ${result.javaFiles ?? all.length}개 중). 서비스·DAO는 컨트롤러를 분석할 때 함께 읽습니다.`
+          : `화면 ${targets.length}개${fragments ? ` · include 조각 ${fragments}개는 그것을 쓰는 화면을 분석할 때 함께 읽습니다` : ''}.`}
+        {' '}분석된 행을 누르면 API·비즈니스 로직·데이터 전체와 노트 전문을 볼 수 있습니다.
+      </Text>
+    </div>
+  );
+}
+
+/** files 를 분석: 주의 사항을 모아 실행 팝업으로 넘긴다 (표의 "분석"·"다시 분석", 분석 기록의 추천 파일이 같이 쓴다) */
 export function startAnalysis(files: string[]) {
-  if (!files.length) return void toast('분석할 파일을 고르세요');
+  if (!files.length) return void toast('분석할 파일이 없습니다');
   const status = useLearnStore.getState().status;
   const all = useScanStore.getState().result?.files ?? [];
   const kind = useConfigStore.getState().cfg.kind;

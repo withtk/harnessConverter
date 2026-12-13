@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
-import { PROFILES_ROOT, citedPaths, profileEntryFiles, forgetRecent, readRecent, rememberRecent, estimateTokens, fingerprint, historyPathFor, kindOf, listProfiles, migrateProfileDirs, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { PROFILES_ROOT, citedPaths, profileEntryFiles, forgetRecent, readRecent, rememberRecent, estimateTokens, fingerprint, historyPathFor, kindOf, listProfiles, migrateProfileDirs, noteDigest, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
 import { KINDS, countEntries, detectKind, kindLabel } from './kinds.mjs';
 import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, saveArchive, updateDesc } from './archive.mjs';
 
@@ -718,6 +718,14 @@ async function learnStatus(asis) {
   const rounds = await listRounds(asis);
   const files = {};
   for (const r of [...rounds].reverse()) for (const n of r.notes || []) if (n.ok) files[posix(n.file)] = { round: r.id, n: r.n };
+  // 목록 화면에 바로 보여 줄 노트 요지: API·비즈니스 로직·데이터 (가장 최근에 통과한 노트에서)
+  if (asis) {
+    const kind = kindOf(asis);
+    await Promise.all(Object.entries(files).map(async ([file, f]) => {
+      const text = await fs.readFile(notePathOf(asis, file, f.round), 'utf8').catch(() => null);
+      if (text != null) f.digest = noteDigest(text, kind, file);
+    }));
+  }
   return {
     rounds: rounds.length,
     pending: rounds.filter(r => r.status === 'pending').map(r => r.id),

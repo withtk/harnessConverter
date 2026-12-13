@@ -6,8 +6,7 @@ import { useConfigStore } from '../config/configStore';
 
 interface ScanState {
   result: ScanResult | null;
-  checked: Set<string>;
-  /** 오른쪽 상세에 보여 줄 JSP (체크와 따로) */
+  /** 분석 현황 표에서 펼친 파일 */
   focus: string | null;
   filter: string;
   scanning: boolean;
@@ -16,13 +15,11 @@ interface ScanState {
   /** includeDirs: 건너뛰는 폴더 중 이번에 포함할 것 (AS-IS 기준 상대 경로). 생략하면 직전 스캔 그대로. 성공하면 true */
   scan: (includeDirs?: string[]) => Promise<boolean>;
   setFilter: (q: string) => void;
-  setChecked: (rels: string[], on: boolean) => void;
   setFocus: (rel: string | null) => void;
 }
 
 export const useScanStore = create<ScanState>()((set, get) => ({
   result: null,
-  checked: new Set(),
   focus: null,
   filter: '',
   scanning: false,
@@ -38,15 +35,11 @@ export const useScanStore = create<ScanState>()((set, get) => ({
     try {
       const r = await harnessApi.scan(cfg.asis, cfg.exts, cfg.scanDirs, dirs) /* 분석할 폴더는 서버가 후공정일 때만 쓴다(종류는 서버가 판별) */;
       update({ asis: r.root, kind: r.kind });
-      // 같은 AS-IS 를 다시 스캔하면 고른 것·보던 것을 그대로 두고, 다른 AS-IS 면 비운다
+      // 같은 AS-IS 를 다시 스캔하면 펼친 행을 그대로 두고, 다른 AS-IS 면 접는다
       const same = prev?.root === r.root;
       const rels = new Set(r.files.map(f => f.rel));
-      const { checked, focus } = get();
-      set({
-        result: r,
-        checked: same ? new Set([...checked].filter(x => rels.has(x))) : new Set(),
-        focus: same && focus && rels.has(focus) ? focus : null,
-      });
+      const { focus } = get();
+      set({ result: r, focus: same && focus && rels.has(focus) ? focus : null });
       if (r.kind === 'pre' && !same) {
         toast(r.files.length
           ? `전공정 · 컨트롤러 ${r.files.length}개 (.java ${r.javaFiles ?? 0}개 중)${r.profileEntries == null ? '. 전체 구조 분석을 하면 프로필이 놓친 진입점을 더합니다' : ''}`
@@ -66,12 +59,6 @@ export const useScanStore = create<ScanState>()((set, get) => ({
 
   setFilter: filter => set({ filter }),
 
-  setChecked: (rels, on) => {
-    const next = new Set(get().checked);
-    rels.forEach(r => (on ? next.add(r) : next.delete(r)));
-    set({ checked: next });
-  },
-
   setFocus: focus => set({ focus }),
 }));
 
@@ -86,7 +73,3 @@ export const filterFiles = (s: Pick<ScanState, 'result' | 'filter'>) => {
   const q = s.filter.trim().toLowerCase();
   return q ? files.filter(f => f.rel.toLowerCase().includes(q)) : files;
 };
-
-/** 스캔 순서대로 선택된 파일 */
-export const selectedFiles = (s: Pick<ScanState, 'result' | 'checked'>) =>
-  (s.result?.files ?? []).map(f => f.rel).filter(r => s.checked.has(r));

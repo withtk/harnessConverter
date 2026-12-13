@@ -558,6 +558,46 @@ export const SUMMARY_LIMIT = { minCited: 0 };
 export const validateNote = (text, asis, kind = kindOf(asis)) => validateDoc(text, asis, { sections: KINDS[kind]?.noteSections ?? [], ...NOTE_LIMIT, what: '노트' });
 export const validateSummary = (text, asis) => validateDoc(text, asis, { sections: SUMMARY_SECTIONS, ...SUMMARY_LIMIT, what: '요약' });
 
+/* ---------- 분석 노트 요지 (목록 화면용, LLM 없음) ----------
+   노트 형식(kinds.mjs noteSections)에서 화면 한 줄에 필요한 것만 뽑는다:
+   요약 첫 줄 · 서버 호출(API) · 호출 사슬의 비즈니스 로직 파일 · 데이터(SQL·외부 연동) 파일 · TO-BE API 수 */
+const NOTE_PARTS = {
+  // 섹션 번호: 요약, API 표, 호출 사슬, 데이터, TO-BE 설계안
+  post: { summary: 1, apis: 3, chain: 4, data: 5, tobe: 6 },
+  pre: { summary: 1, apis: 2, chain: 4, data: 6, tobe: 7 },
+};
+const noteSection = (text, n) => {
+  const m = new RegExp(`^##\\s*${n}\\.[^\\n]*\\n([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, 'm').exec(text);
+  return m ? m[1] : '';
+};
+const tableRows = sec => {
+  const rows = sec.split('\n').map(l => l.trim()).filter(l => l.startsWith('|'))
+    .map(l => l.replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+  if (rows.length < 2 || !rows[1].every(c => /^:?-{2,}:?$/.test(c))) return { head: [], body: [] };
+  return { head: rows[0], body: rows.slice(2) };
+};
+const ticks = sec => [...new Set([...sec.matchAll(/`([^`\n]+)`/g)].map(m => m[1].trim()).filter(t => /[\\/]|\.\w{2,5}$/.test(t)))];
+const isEmptyCell = c => !c || /^[-–—]$|^없음/.test(c);
+
+export function noteDigest(text, kind, file = '') {
+  const P = NOTE_PARTS[kind] ?? NOTE_PARTS.post;
+  const t = String(text || '');
+  const summary = (noteSection(t, P.summary).split('\n').map(l => l.replace(/^\s*[-*]\s*/, '').trim()).find(Boolean) ?? '').replace(/`/g, '');
+  // API: 표에서 URL·경로 칸 (전공정은 방식 칸을 앞에 붙인다)
+  const { head, body } = tableRows(noteSection(t, P.apis));
+  const urlCol = head.findIndex(h => /URL|경로|주소/.test(h));
+  const methodCol = kind === 'pre' ? head.findIndex(h => /방식/.test(h)) : -1;
+  const trigCol = head.findIndex(h => /트리거/.test(h));
+  const apis = urlCol < 0 ? [] : body
+    .map(r => ({ api: [methodCol >= 0 ? r[methodCol] : '', r[urlCol]].filter(c => !isEmptyCell(c)).join(' ').replace(/`/g, ''), trigger: trigCol >= 0 && !isEmptyCell(r[trigCol]) ? r[trigCol] : '' }))
+    .filter(a => a.api);
+  const self = String(file).replace(/\\/g, '/');
+  const logic = ticks(noteSection(t, P.chain)).filter(p => p !== self);
+  const data = ticks(noteSection(t, P.data));
+  const tobeApis = noteSection(t, P.tobe).split('\n').filter(l => /\|\s*(GET|POST|PUT|PATCH|DELETE)\s*\|/i.test(l)).length;
+  return { summary, apis, logic, data, tobeApis };
+}
+
 /** AS-IS의 프로필 상태 (화면 표시·작업 생성용). legacyTobe를 주면 예전 위치의 프로필을 가져온다 */
 export async function readProfile(asis, legacyTobe = '') {
   const importedFrom = await importLegacyProfile(asis, legacyTobe).catch(() => null);
