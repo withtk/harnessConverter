@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { harnessApi } from '@/api/endpoints';
-import { KIND_LABEL, type AsisKind, type FileEntry, type ScanResult } from '@/api/types';
+import { type AsisKind, type FileEntry, type ScanResult } from '@/api/types';
 import { toast, toastError } from '@/lib/notify';
 import { useConfigStore } from '../config/configStore';
 
@@ -33,20 +33,16 @@ export const useScanStore = create<ScanState>()((set, get) => ({
     set({ scanning: true, error: '' });
     let ok = false;
     try {
-      const r = await harnessApi.scan(cfg.asis, cfg.exts, cfg.scanDirs, dirs) /* 분석할 폴더는 서버가 후공정일 때만 쓴다(종류는 서버가 판별) */;
+      const r = await harnessApi.scan(cfg.asis, '', cfg.scanDirs, dirs) /* 확장자는 종류로 정해진다(후공정 .jsp · 전공정 .java). 분석할 폴더는 서버가 후공정일 때만 쓴다 */;
       update({ asis: r.root, kind: r.kind });
       // 같은 AS-IS 를 다시 스캔하면 펼친 행을 그대로 두고, 다른 AS-IS 면 접는다
       const same = prev?.root === r.root;
       const rels = new Set(r.files.map(f => f.rel));
       const { focus } = get();
       set({ result: r, focus: same && focus && rels.has(focus) ? focus : null });
-      if (r.kind === 'pre' && !same) {
-        toast(r.files.length
-          ? `전공정 · 컨트롤러 ${r.files.length}개 (.java ${r.javaFiles ?? 0}개 중)${r.profileEntries == null ? '. 전체 구조 분석을 하면 프로필이 놓친 진입점을 더합니다' : ''}`
-          : `전공정 · .java ${r.javaFiles ?? 0}개에서 컨트롤러를 못 찾았습니다. 전체 구조 분석을 하면 프로필 "8. 진입점 파일"로 목록을 만듭니다`);
-      } else if (!same) {
-        const sub = (n => (n ? ` (그중 include 조각 ${n}개)` : ''))(r.files.filter(isFragment).length);
-        toast(`${KIND_LABEL[r.kind]} · ${r.exts ?? ''} 파일 ${r.files.length}개를 찾았습니다${sub}`);
+      // 알릴 것은 문제가 있을 때만: 전공정인데 컨트롤러를 못 찾음
+      if (r.kind === 'pre' && !same && !r.files.length) {
+        toast(`.java ${r.javaFiles ?? 0}개에서 컨트롤러를 못 찾았습니다. 전체 구조 분석을 하면 프로필 "8. 진입점 파일"로 목록을 만듭니다`);
       }
       ok = true;
     } catch (e) {

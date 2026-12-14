@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 export type SettingsTab = 'llm' | 'context' | 'harness' | 'prompt';
 /** 본문 위에 띄우는 큰 팝업 */
-export type Panel = 'rounds' | 'archive' | 'output' | 'done';
+export type Panel = 'rounds' | 'archive' | 'output';
 
 interface UiState {
   /** 실행 로그 창 (아래에서 올라오는 창) */

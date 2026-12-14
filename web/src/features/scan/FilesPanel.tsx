@@ -1,7 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Group, Progress, SegmentedControl, Stack, Table, Text } from '@mantine/core';
+import { Fragment, useEffect, useMemo } from 'react';
+import { Alert, Anchor, Badge, Button, Group, Stack, Table, Text } from '@mantine/core';
 import { useShallow } from 'zustand/react/shallow';
-import { HelpTip, TextField } from '@/components';
 import { useUiStore } from '@/app/uiStore';
 import { toast } from '@/lib/notify';
 import type { AsisKind, FileEntry, LearnStatus, NoteDigest, ScanResult } from '@/api/types';
@@ -15,12 +14,6 @@ import { asisDoc, noteDoc } from './docRefs';
 import { filterFiles, isSecondary, useScanStore } from './scanStore';
 import classes from './scan.module.css';
 
-type Filter = 'all' | 'todo' | 'analyzed';
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: 'all', label: '전체' },
-  { value: 'todo', label: '미분석' },
-  { value: 'analyzed', label: '분석됨' },
-];
 /** 한 칸에 미리 보여 줄 항목 수 (나머지는 행을 펼치면 다 보인다) */
 const PREVIEW = 2;
 
@@ -171,8 +164,6 @@ function DigestDetail({ rel, round, digest, file, kind, running, onFocus }: {
 export function FilesPanel() {
   useLearnSync();
   const result = useScanStore(s => s.result);
-  const filter = useScanStore(s => s.filter);
-  const setFilter = useScanStore(s => s.setFilter);
   const focus = useScanStore(s => s.focus);
   const setFocus = useScanStore(s => s.setFocus);
   const byPath = useScanStore(useShallow(filterFiles));
@@ -181,19 +172,12 @@ export function FilesPanel() {
   const kind = useConfigStore(s => s.cfg.kind);
   const jobRunning = useJobRunning();
   const runningFiles = useRunningFiles();
-  const [show, setShow] = useState<Filter>('all');
 
   const all = result?.files ?? [];
   const targets = all.filter(f => !isSecondary(f, kind));
   const fragments = all.length - targets.length;
-  const analyzedCount = targets.filter(f => status?.files[f.rel]).length;
-  const pct = targets.length ? Math.round((analyzedCount / targets.length) * 100) : 0;
   // 펼친 조각(include 한 화면에서 링크로 온 것)은 목록에 없어도 보이게
-  const rows = byPath.filter(f => {
-    if (isSecondary(f, kind) && f.rel !== focus) return false;
-    const done = !!status?.files[f.rel];
-    return show === 'all' || (show === 'analyzed' ? done : !done);
-  });
+  const rows = byPath.filter(f => !isSecondary(f, kind) || f.rel === focus);
   // 폴더별 묶음 머리줄: 보이는 행 기준 분석 수
   const groups = new Map<string, { done: number; total: number }>();
   for (const f of rows) {
@@ -202,7 +186,6 @@ export function FilesPanel() {
     if (status?.files[f.rel]) g.done++;
     groups.set(dirName(f.rel), g);
   }
-  const unit = kind === 'pre' ? '컨트롤러' : '화면';
   const toggle = (rel: string) => setFocus(focus === rel ? null : rel);
   // 완료 목록·분석 기록에서 파일을 고르면 그 행이 보이게 스크롤
   useEffect(() => {
@@ -222,19 +205,6 @@ export function FilesPanel() {
   return (
     <div className={classes.panel}>
       <SkippedDirsNotice />
-      <div className={classes.head}>
-        <Group gap="xs" wrap="nowrap" className={classes.progress}>
-          <Text size="sm" fw={700} style={{ whiteSpace: 'nowrap' }}>{unit} {analyzedCount} / {targets.length} 분석됨</Text>
-          <Progress value={pct} color="violet" size="md" radius="xl" flex={1} miw={80} aria-label="분석 진행률" />
-          <Text size="xs" c="dimmed">{pct}%</Text>
-        </Group>
-        <Group gap={4} wrap="nowrap">
-          <SegmentedControl size="xs" value={show} onChange={v => setShow(v as Filter)} data={FILTERS} aria-label="목록 필터" />
-          <HelpTip help="fileFilter" />
-        </Group>
-        <TextField mono w={220} placeholder="경로 필터 (예: board/)" value={filter} onChange={setFilter} />
-      </div>
-
       {result.needProfile ? <NeedProfile result={result} /> : (
         <div className={classes.tableWrap}>
           <Table stickyHeader highlightOnHover verticalSpacing={6} className={classes.table}>
@@ -242,9 +212,8 @@ export function FilesPanel() {
               <Table.Tr>
                 <Table.Th w={28} />
                 <Table.Th>{kind === 'pre' ? '컨트롤러 (.java)' : '화면 (JSP)'}</Table.Th>
-                <Table.Th w="22%">{kind === 'pre' ? '진입점 (API)' : '서버 호출 (API)'}</Table.Th>
-                <Table.Th w="22%">비즈니스 로직</Table.Th>
-                <Table.Th w="15%">데이터</Table.Th>
+                <Table.Th w="28%">{kind === 'pre' ? '진입점 (API)' : '서버 호출 (API)'}</Table.Th>
+                <Table.Th w="28%">비즈니스 로직</Table.Th>
                 <Table.Th w={84} />
               </Table.Tr>
             </Table.Thead>
@@ -260,7 +229,7 @@ export function FilesPanel() {
                   <Fragment key={f.rel}>
                     {g && (
                       <Table.Tr className={classes.groupRow}>
-                        <Table.Td colSpan={6}>
+                        <Table.Td colSpan={5}>
                           <Text size="xs" ff="monospace" fw={600} span>{dir || './'}</Text>
                           <Text size="xs" c="dimmed" span ml={8}>{g.done} / {g.total} 분석됨</Text>
                         </Table.Td>
@@ -284,7 +253,6 @@ export function FilesPanel() {
                         <>
                           <Table.Td><Preview items={(d?.apis ?? []).map(a => a.api)} /></Table.Td>
                           <Table.Td><Preview items={(d?.logic ?? []).map(baseName)} title={s => d?.logic.find(p => baseName(p) === s) ?? s} /></Table.Td>
-                          <Table.Td><Preview items={(d?.data ?? []).map(baseName)} title={s => d?.data.find(p => baseName(p) === s) ?? s} /></Table.Td>
                           <Table.Td ta="right">
                             {busy
                               ? <Badge size="sm" color="yellow" variant="light" tt="none">분석 중</Badge>
@@ -293,12 +261,12 @@ export function FilesPanel() {
                         </>
                       ) : (
                         <>
-                          <Table.Td colSpan={3}><Text size="xs" c="dimmed">{busy ? '분석하는 중입니다' : '아직 분석하지 않았습니다'}</Text></Table.Td>
+                          <Table.Td colSpan={2}><Text size="xs" c="dimmed">{busy ? '분석하는 중…' : '–'}</Text></Table.Td>
                           <Table.Td ta="right">
                             {busy
                               ? <Badge size="sm" color="yellow" variant="light" tt="none">분석 중</Badge>
                               : (
-                                <Button size="compact-xs" color="violet" leftSection={<IconPlayerPlay size={11} fill="currentColor" />} disabled={jobRunning} title={jobRunning ? '실행 중인 작업이 끝나면 누를 수 있습니다' : undefined} onClick={() => startAnalysis([f.rel])}>
+                                <Button size="compact-xs" variant="light" color="violet" leftSection={<IconPlayerPlay size={10} fill="currentColor" />} disabled={jobRunning} title={jobRunning ? '실행 중인 작업이 끝나면 누를 수 있습니다' : undefined} onClick={() => startAnalysis([f.rel])}>
                                   분석
                                 </Button>
                               )}
@@ -309,7 +277,7 @@ export function FilesPanel() {
                     {open && st && (
                       <Table.Tr className={classes.detailRow}>
                         <Table.Td />
-                        <Table.Td colSpan={5}>
+                        <Table.Td colSpan={4}>
                           <DigestDetail rel={f.rel} round={st.round} digest={d} file={f} kind={kind} running={jobRunning} onFocus={setFocus} />
                         </Table.Td>
                       </Table.Tr>
@@ -321,17 +289,12 @@ export function FilesPanel() {
           </Table>
           {!rows.length && (
             <Text size="sm" c="dimmed" ta="center" py="xl">
-              {targets.length ? '이 필터에 맞는 파일이 없습니다' : '대상 파일이 없습니다'}
+              {targets.length ? '찾는 파일이 없습니다' : '대상 파일이 없습니다'}
             </Text>
           )}
         </div>
       )}
-      <Text size="xs" c="dimmed" mt={6}>
-        {kind === 'pre'
-          ? `컨트롤러 ${all.length}개 (.java ${result.javaFiles ?? all.length}개 중). 서비스·DAO는 컨트롤러를 분석할 때 함께 읽습니다.`
-          : `화면 ${targets.length}개${fragments ? ` · include 조각 ${fragments}개는 그것을 쓰는 화면을 분석할 때 함께 읽습니다` : ''}.`}
-        {' '}분석된 행을 누르면 API·비즈니스 로직·데이터 전체와 노트 전문을 볼 수 있습니다.
-      </Text>
+      {fragments > 0 && <Text size="xs" c="dimmed" mt={6}>include 조각 {fragments}개는 그것을 쓰는 화면과 함께 읽으므로 표에 넣지 않았습니다.</Text>}
     </div>
   );
 }

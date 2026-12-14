@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { ActionIcon, Button, CloseButton, Loader, Paper, Text, Textarea, Tooltip, UnstyledButton } from '@mantine/core';
-import { IconMessageCircle, IconRefresh, IconSend, IconX } from '@/components/icons';
+import { IconRefresh, IconSend } from '@/components/icons';
 import { Markdown } from '@/components';
 import { useNow } from '@/lib/useNow';
 import { useAssistantStore, type ChatMessage } from './assistantStore';
@@ -19,18 +19,13 @@ const TOPIC_SUGGESTIONS = [
   '이 값을 바꾸면 어디에 영향이 있나요?',
 ];
 
-/** 오른쪽 아래: 사용법을 자연어로 묻는 팝업. 툴팁의 "이 항목 더 물어보기"와 이어진다 */
+/** 오른쪽 아래: 사용법을 자연어로 묻는 팝업. 헤더 ? 메뉴의 "사용법 질문"이나 툴팁의 "이 항목 더 물어보기"로 연다 */
 export function AssistantWidget() {
   const opened = useAssistantStore(s => s.opened);
-  const toggle = useAssistantStore(s => s.toggle);
+  if (!opened) return null;
   return (
     <div className={classes.dock}>
-      {opened && <AssistantPanel />}
-      <Tooltip label={opened ? '사용법 질문 닫기' : '사용법 질문하기'} position="left">
-        <ActionIcon size={48} radius="xl" variant="filled" className={classes.fab} onClick={toggle} aria-label="사용법 질문" aria-expanded={opened}>
-          {opened ? <IconX size={22} /> : <IconMessageCircle size={24} />}
-        </ActionIcon>
-      </Tooltip>
+      <AssistantPanel />
     </div>
   );
 }

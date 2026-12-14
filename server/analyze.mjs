@@ -579,6 +579,32 @@ const tableRows = sec => {
 const ticks = sec => [...new Set([...sec.matchAll(/`([^`\n]+)`/g)].map(m => m[1].trim()).filter(t => /[\\/]|\.\w{2,5}$/.test(t)))];
 const isEmptyCell = c => !c || /^[-–—]$|^없음/.test(c);
 
+/** TO-BE 설계안의 API 목록 표: | # | HTTP | 경로 | 기능 | … | AS-IS 출처 | … 행마다 { method, path, name, source }.
+    머리줄이 있으면 그 칸 이름으로, 없으면 HTTP 방식 칸 다음을 경로·기능으로 본다 */
+function tobeApiRows(sec) {
+  const METHOD = /^(GET|POST|PUT|PATCH|DELETE)$/i;
+  const cells = l => l.slice(l.indexOf('|')).trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim().replace(/`/g, ''));
+  const lines = sec.split('\n').filter(l => l.includes('|'));
+  let head = null;
+  const out = [];
+  for (const l of lines) {
+    const c = cells(l);
+    if (c.every(x => /^:?-{2,}:?$/.test(x) || !x)) continue;
+    const m = c.findIndex(x => METHOD.test(x));
+    if (m < 0) { if (c.some(x => /HTTP|경로/.test(x))) head = c; continue; }
+    const col = re => (head ? head.findIndex(h => re.test(h)) : -1);
+    const at = (re, d) => { const i = col(re); return (i >= 0 ? c[i] : c[d]) ?? ''; };
+    const src = col(/출처/);
+    out.push({
+      method: c[m].toUpperCase(),
+      path: at(/경로/, m + 1),
+      name: at(/기능/, m + 2),
+      source: src >= 0 ? c[src] ?? '' : '',
+    });
+  }
+  return out.filter(r => r.path && !/^[-–—]$/.test(r.path)).map(r => ({ ...r, name: /^[-–—]$/.test(r.name) ? '' : r.name }));
+}
+
 export function noteDigest(text, kind, file = '') {
   const P = NOTE_PARTS[kind] ?? NOTE_PARTS.post;
   const t = String(text || '');
@@ -594,8 +620,8 @@ export function noteDigest(text, kind, file = '') {
   const self = String(file).replace(/\\/g, '/');
   const logic = ticks(noteSection(t, P.chain)).filter(p => p !== self);
   const data = ticks(noteSection(t, P.data));
-  const tobeApis = noteSection(t, P.tobe).split('\n').filter(l => /\|\s*(GET|POST|PUT|PATCH|DELETE)\s*\|/i.test(l)).length;
-  return { summary, apis, logic, data, tobeApis };
+  const tobe = tobeApiRows(noteSection(t, P.tobe));
+  return { summary, apis, logic, data, tobe, tobeApis: tobe.length };
 }
 
 /** AS-IS의 프로필 상태 (화면 표시·작업 생성용). legacyTobe를 주면 예전 위치의 프로필을 가져온다 */

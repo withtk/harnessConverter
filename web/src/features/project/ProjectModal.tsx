@@ -144,13 +144,13 @@ export function ProjectModal() {
     >
       <Stack gap="sm">
         {first && <Text size="sm" c="dimmed">분석할 레거시 소스를 고르세요. 전공정(Vert.x)인지 후공정(JSP)인지는 파일을 보고 알아서 정합니다. 전공정은 레포 하나씩 엽니다. 결과는 종류·프로젝트별로 쌓입니다.</Text>}
-        <PathField label="AS-IS 소스 (읽기만 합니다)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
+        <PathField label="AS-IS (읽기만)" help="asis" placeholder="/work/legacy-shop" value={asis} onChange={setAsis} />
         <RecentPathChips paths={recent.asis} current={asis} onPick={setAsis} onForget={forget('asis')} />
         <KindField asis={asis} value={kind} onChange={(k, unknown) => { setKind(k); setKindUnknown(unknown); }} />
         {kind === 'post' && (
           <TextField mono label="그중 분석할 폴더 (선택)" help="scanDirs" placeholder="비우면 AS-IS 전체 (예: apx3)" value={scanDirs} onChange={setScanDirs} />
         )}
-        <PathField label="TO-BE (참고용, 읽기만 — 비워도 됨)" help="tobe" placeholder="/work/new-shop" value={tobe} onChange={setTobe} />
+        <PathField label="TO-BE (선택 · 읽기만)" help="tobe" placeholder="/work/new-shop" value={tobe} onChange={setTobe} />
         <RecentPathChips paths={recent.tobe} current={tobe} onPick={setTobe} onForget={forget('tobe')} />
         {same && <Alert color="red" p="xs">TO-BE는 AS-IS와 다른 폴더여야 합니다.</Alert>}
         {scanError && !scanning && <Alert color="red" p="xs">스캔하지 못했습니다: {scanError}</Alert>}

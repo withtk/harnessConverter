@@ -7,7 +7,3 @@
   transition-timing-function: ease-in, cubic-bezier(0.5, 0, 0.75, 0), ease !important;
 }
 
-/* 오른쪽 아래 질문 버튼(48px + 여백)과 겹치지 않게 알림을 그 위로 */
-.toastRoot[data-position='bottom-right'] {
-  bottom: 84px !important;
-}

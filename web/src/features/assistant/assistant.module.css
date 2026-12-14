@@ -12,8 +12,6 @@
 }
 .dock > * { pointer-events: auto; }
 
-.fab { box-shadow: var(--mantine-shadow-lg); }
-
 .panel {
   position: relative;
   /* 크기는 usePanelSize 가 --panel-w/h 로 넘긴다. 창이 줄어도 화면 밖으로 나가지 않게 */

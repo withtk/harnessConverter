@@ -1,12 +1,36 @@
-.tools {
+/* 맨 위 한 줄: 왼쪽 진행률, 오른쪽 할 일 하나 */
+.hero {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 18px 22px;
+  margin-bottom: 16px;
+  border-radius: var(--mantine-radius-lg);
+  background: linear-gradient(120deg, var(--mantine-color-violet-light) 0%, transparent 70%);
+  border: 1px solid var(--mantine-color-default-border);
+}
+
+.heroText {
+  min-width: 0;
+  flex: 1 1 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.heroAction {
+  flex: none;
+  max-width: 100%;
+}
+
+.running {
+  max-width: 460px;
   padding: 8px 12px;
-  margin-bottom: 12px;
   border-radius: var(--mantine-radius-md);
-  background: var(--mantine-color-default-hover);
+  background: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
 }
 
 /* 본문을 창 높이에 맞춘다: 분석 현황 표만 스크롤 */

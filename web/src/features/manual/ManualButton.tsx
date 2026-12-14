@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { ActionIcon, Badge, Button, Modal, Stack, Text, Timeline, Tooltip } from '@mantine/core';
+import { ActionIcon, Badge, Menu, Modal, Stack, Text, Timeline } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconBook } from '@/components/icons';
+import { IconHelpCircle } from '@/components/icons';
+import { useAssistantStore } from '../assistant/assistantStore';
 
 /** 화면에 있는 버튼 이름 그대로 — 설명서에서 "이걸 누르세요"를 눈에 띄게 */
 function B({ children }: { children: ReactNode }) {
@@ -27,21 +28,16 @@ function Steps({ steps }: { steps: Step[] }) {
 }
 
 const STEPS: Step[] = [
-  { title: <>프로젝트 열기</>, body: <>헤더의 프로젝트 이름 → AS-IS 폴더 고르고 <B>열기</B>. 종류(<B>전공정</B> Vert.x · <B>후공정</B> JSP)는 하네스가 파일을 보고 정합니다.</> },
-  { title: <><B>전체 구조 분석</B></>, body: <>프로젝트 구조를 정리한 프로필을 만듭니다. <B>프로필 보기</B>로 확인합니다. 전공정 표에는 처음부터 .java 컨트롤러가 나오고, 이 단계를 하면 프로필의 "8. 진입점 파일"이 목록에 더해집니다.</> },
-  { title: <>표에서 <B>분석</B></>, body: <>분석 현황 표에 모든 화면(전공정은 컨트롤러)이 나옵니다. 아직 안 한 행의 <B>분석</B>을 누릅니다.</> },
-  { title: <>결과 확인</>, body: <>분석된 행에 API·비즈니스 로직·데이터가 보입니다. 행을 누르면 전부와 <B>노트 전문</B>. 틀린 곳은 <B>편집</B>.</> },
-  { title: <>개정안 승인</>, body: <><B>분석 기록</B>에서 라운드를 열고 <B>승인</B>.</> },
-  { title: <>구현 LLM에 넘기기</>, body: <>노트와 프로필 경로를 복사해 TO-BE 쪽 LLM에 줍니다.</> },
+  { title: <>프로젝트 열기</>, body: <>위쪽 프로젝트 이름을 눌러 AS-IS 폴더를 고릅니다. JSP인지 Vert.x인지는 알아서 정합니다. Vert.x는 레포 하나씩 엽니다.</> },
+  { title: <><B>전체 구조 분석</B> (처음 한 번)</>, body: <>프로젝트 구조를 익혀 프로필을 만듭니다.</> },
+  { title: <>매일 <B>다음 5개 분석</B></>, body: <>아직 안 한 화면(Vert.x는 컨트롤러) 5개를 분석합니다. 하나만 하려면 표에서 그 행의 <B>분석</B>.</> },
+  { title: <>결과 보기</>, body: <><B>화면</B> 탭: 행마다 API·비즈니스 로직, 누르면 전부와 노트. <B>API</B> 탭: 지금까지 설계된 TO-BE API 목록.</> },
+  { title: <>TO-BE 구현</>, body: <>노트(특히 TO-BE 설계안)를 구현할 LLM에게 넘깁니다.</> },
 ];
 
 const ETC: [ReactNode, string][] = [
-  [<B>프로필 보기</B>, '오른쪽 목록에서 이전 프로필·다른 프로젝트를 고름. 이전 것은 "이걸로 불러오기"'],
-  [<B>완료 목록</B>, '노트가 있는 파일'],
-  [<B>결과 파일</B>, '분석 폴더의 파일'],
-  [<B>아카이브</B>, '공통 API·SQL·함수 목록'],
-  [<B>실행 로그</B>, '진행 상황 · 중지 · 재시도'],
-  [<Badge component="span" variant="filled" radius="xl" size="md">말풍선</Badge>, '사용법 질문'],
+  [<B>⋯</B>, '분석 기록(프로필 개정안 승인) · 전체 구조 프로필 · 아카이브 · 결과 파일 · 실행 로그'],
+  [<B>⚙</B>, 'LLM 연결 · 실행 방식 · 화면 테마. 고급 설정은 접혀 있습니다'],
 ];
 
 /** 설명서 본문 */
@@ -56,24 +52,28 @@ export function ManualBody() {
           </div>
         ))}
       </Stack>
-      <Text size="xs" c="dimmed">결과는 콘솔 <code>.profiles/&lt;전공정·후공정&gt;/&lt;AS-IS 폴더 이름&gt;/</code> 에 쌓이고, 두 종류는 섞이지 않습니다.</Text>
+      <Text size="xs" c="dimmed">결과는 콘솔 <code>.profiles/&lt;전공정·후공정&gt;/&lt;AS-IS 폴더 이름&gt;/</code> 에 쌓입니다.</Text>
     </Stack>
   );
 }
 
-/** 헤더의 설명서 버튼 + 팝업. 열면 1번 탭(처음 한 번)부터 보여 준다 */
-export function ManualButton() {
+/** 헤더의 ? : 설명서 · 사용법 질문 */
+export function HelpMenu() {
   const [opened, { open, close }] = useDisclosure(false);
+  const openAssistant = useAssistantStore(s => s.open);
   return (
     <>
-      <Button variant="default" leftSection={<IconBook size={16} />} onClick={open} visibleFrom="sm">
-        설명서
-      </Button>
-      <Tooltip label="설명서">
-        <ActionIcon variant="default" size="lg" aria-label="설명서" onClick={open} hiddenFrom="sm">
-          <IconBook size={16} />
-        </ActionIcon>
-      </Tooltip>
+      <Menu position="bottom-end" width={180}>
+        <Menu.Target>
+          <ActionIcon variant="subtle" color="gray" size="lg" aria-label="도움말">
+            <IconHelpCircle size={18} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Item onClick={open}>설명서</Menu.Item>
+          <Menu.Item onClick={openAssistant}>사용법 질문</Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
       <Modal opened={opened} onClose={close} title="설명서" size={560}>
         {opened && <ManualBody />}
       </Modal>

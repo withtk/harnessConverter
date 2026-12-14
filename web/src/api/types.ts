@@ -352,6 +352,8 @@ export interface NoteDigest {
   logic: string[];
   /** 데이터(후공정 5번, 전공정 6번)의 파일 — SQL 매퍼·외부 연동 */
   data: string[];
+  /** TO-BE 설계안의 API 목록 (후공정 6번 · 전공정 7번 표) */
+  tobe: { method: string; path: string; name: string; source: string }[];
   /** TO-BE 설계안의 API 행 수 */
   tobeApis: number;
 }
