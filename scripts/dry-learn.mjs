@@ -23,6 +23,46 @@ const pick = re => all.filter(f => re.test(f));
 const jsps = pick(/\.jsp$/).filter(f => !/(^|\/)(common|include|inc|layout)s?\//.test(f)), code = pick(/\.(java|xml)$/);
 const write = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); console.log(`생성: ${p} (${s.length}자)`); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// TO-BE 설계안 예시: 매퍼에서 첫 <select id> 를 골라 API 목록·DTO·SQL 형식을 채운다 (구조만 맞춘 가짜 값)
+const mapper = (() => {
+  for (const f of pick(/\.xml$/)) {
+    const x = fs.readFileSync(path.join(asis, f), 'utf8');
+    const m = /<select\b[^>]*\bid\s*=\s*"([^"]+)"/.exec(x);
+    if (m) return { file: f, ns: /namespace\s*=\s*"([^"]+)"/.exec(x)?.[1], id: m[1], line: x.slice(0, m.index).split('\n').length };
+  }
+  return null;
+})();
+const sqlId = mapper ? (mapper.ns ? `${mapper.ns}.${mapper.id}` : mapper.id) : '';
+const sqlLine = mapper ? `- SQL: \`${sqlId}\` — \`${mapper.file}:${mapper.line}\` (테스트)\n` : '';
+const tobeSection = (n, file, extra = '') => `## ${n}. TO-BE 설계안
+- API 목록:
+
+| # | HTTP | 경로 | 기능 | 요청 DTO | 응답 DTO | AS-IS 출처 |${extra ? ' 계약 |' : ''}
+|---|---|---|---|---|---|---|${extra ? '---|' : ''}
+| 1 | GET | /api/test | 목록 조회 (테스트) | \`TestSearchReq\` | \`TestRow\` | \`${file}\`${sqlId ? ` · \`${sqlId}\`` : ''} |${extra ? ' 같음 |' : ''}
+| 2 | POST | /api/test | 저장 (테스트) | \`TestSaveReq\` | - | \`${file}\` |${extra ? ' 같음 |' : ''}
+
+- DTO:
+  - \`TestSearchReq\`
+
+| 필드 | 타입 | 필수 | 설명(AS-IS 이름) |
+|---|---|---|---|
+| keyword | String | N | 검색어 (테스트) |
+| page | int | N | 페이지 |
+
+  - \`TestRow\`
+
+| 필드 | 타입 | 필수 | 설명(AS-IS 이름) |
+|---|---|---|---|
+| id | String | Y | 키 (테스트) |
+| name | String | N | 이름 |
+
+  - \`TestSaveReq\`
+
+| 필드 | 타입 | 필수 | 설명(AS-IS 이름) |
+|---|---|---|---|
+| name | String | Y | 이름 (테스트) |
+`;
 
 await sleep(600);
 // 전공정(Vert.x) 노트는 .profiles/전공정/<이름>/notes/ 아래 — 섹션 1~9
@@ -46,10 +86,8 @@ if (role === 'file' && pre) {
 ## 5. 비동기·스레드
 - (테스트) 따라가지 않음
 ## 6. 데이터·트랜잭션
-- SQL: (테스트) ${ref.filter(f => f.endsWith('.xml')).map(f => `\`${f}\``).join(', ') || '없음'}
-## 7. TO-BE 설계안
-- API 목록: | GET | /api/test | - | - | \`${file}\` | 같음 |
-## 8. 프로필과 다른 점·새로 알게 된 것
+${sqlLine}- SQL: (테스트) ${ref.filter(f => f.endsWith('.xml')).map(f => `\`${f}\``).join(', ') || '없음'}
+${tobeSection(7, file, true)}## 8. 프로필과 다른 점·새로 알게 된 것
 - (테스트) 기반 클래스 후보 \`${ref[0] ?? file}\`
 ## 9. 미확인
 - 테스트 프리셋이라 실제로 따라가지 않음
@@ -70,10 +108,8 @@ if (role === 'file' && pre) {
 ## 4. 호출 사슬
 - \`${file}\` → ${ref.map(f => `\`${f}\``).join(' → ')}
 ## 5. 데이터
-- SQL: (테스트) ${ref.filter(f => f.endsWith('.xml')).map(f => `\`${f}\``).join(', ') || '없음'}
-## 6. TO-BE 설계안
-- API 목록: | GET | /api/test | - | - | \`${file}\` |
-## 7. 프로필과 다른 점·새로 알게 된 것
+${sqlLine}- SQL: (테스트) ${ref.filter(f => f.endsWith('.xml')).map(f => `\`${f}\``).join(', ') || '없음'}
+${tobeSection(6, file)}## 7. 프로필과 다른 점·새로 알게 된 것
 - (테스트) 공통 함수 후보 \`${ref[0] ?? file}\`
 ## 8. 미확인
 - 테스트 프리셋이라 실제로 따라가지 않음

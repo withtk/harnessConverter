@@ -579,8 +579,8 @@ const tableRows = sec => {
 const ticks = sec => [...new Set([...sec.matchAll(/`([^`\n]+)`/g)].map(m => m[1].trim()).filter(t => /[\\/]|\.\w{2,5}$/.test(t)))];
 const isEmptyCell = c => !c || /^[-–—]$|^없음/.test(c);
 
-/** TO-BE 설계안의 API 목록 표: | # | HTTP | 경로 | 기능 | … | AS-IS 출처 | … 행마다 { method, path, name, source }.
-    머리줄이 있으면 그 칸 이름으로, 없으면 HTTP 방식 칸 다음을 경로·기능으로 본다 */
+/** TO-BE 설계안의 API 목록 표: | # | HTTP | 경로 | 기능 | 요청 DTO | 응답 DTO | AS-IS 출처 | … 행마다 { method, path, name, req, res, source }.
+    머리줄이 있으면 그 칸 이름으로, 없으면 HTTP 방식 칸 다음을 경로·기능·요청·응답으로 본다 */
 function tobeApiRows(sec) {
   const METHOD = /^(GET|POST|PUT|PATCH|DELETE)$/i;
   const cells = l => l.slice(l.indexOf('|')).trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim().replace(/`/g, ''));
@@ -599,11 +599,55 @@ function tobeApiRows(sec) {
       method: c[m].toUpperCase(),
       path: at(/경로/, m + 1),
       name: at(/기능/, m + 2),
+      req: at(/요청/, m + 3),
+      res: at(/응답/, m + 4),
       source: src >= 0 ? c[src] ?? '' : '',
     });
   }
-  return out.filter(r => r.path && !/^[-–—]$/.test(r.path)).map(r => ({ ...r, name: /^[-–—]$/.test(r.name) ? '' : r.name }));
+  const dash = v => (isEmptyCell(v) ? '' : v);
+  return out.filter(r => r.path && !/^[-–—]$/.test(r.path)).map(r => ({ ...r, name: dash(r.name), req: dash(r.req), res: dash(r.res) }));
 }
+
+/** TO-BE 설계안의 DTO 표: 표 바로 위 줄의 이름(백틱·굵게·### 제목) → [{ field, type, required, desc }] */
+function dtoTables(sec) {
+  const dtos = {};
+  let label = '', cur = null, head = null;
+  for (const raw of sec.split('\n')) {
+    const l = raw.trim();
+    if (!l.startsWith('|')) {
+      cur = null; head = null;
+      if (l) label = l;
+      continue;
+    }
+    const c = l.replace(/^\||\|$/g, '').split('|').map(x => x.trim().replace(/`/g, ''));
+    if (c.every(x => /^:?-{2,}:?$/.test(x))) continue;
+    if (!head) {
+      if (!c.some(x => /^필드/.test(x))) { head = []; continue; }
+      head = c;
+      const name = (/`([^`]+)`/.exec(label) || /\*\*([^*]+)\*\*/.exec(label) || /^#+\s*(\S+)/.exec(label) || /([A-Za-z_]\w*)\s*:?\s*$/.exec(label) || [])[1];
+      if (name) cur = dtos[name.trim()] = [];
+      continue;
+    }
+    if (!cur || !head.length) continue;
+    const at = re => c[head.findIndex(h => re.test(h))] ?? '';
+    cur.push({ field: at(/^필드/), type: at(/타입/), required: at(/필수/), desc: at(/설명/) });
+  }
+  return dtos;
+}
+
+/** 요청·응답 칸의 DTO 이름에 맞는 DTO 표. "WoSearchReq (쿼리)"처럼 덧붙인 글이 있어도 이름이 들어 있으면 맞춘다 */
+function dtoFor(cell, dtos) {
+  if (!cell) return null;
+  const names = Object.keys(dtos).sort((a, b) => b.length - a.length);
+  const name = names.find(n => cell === n) ?? names.find(n => new RegExp(`(^|[^\\w])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\w]|$)`).test(cell));
+  return name ? { name, fields: dtos[name] } : null;
+}
+
+/** AS-IS 출처 칸에서 SQL ID 후보: URL(/·.do)·RFC 함수(Z_·BAPI_)·라벨을 뺀 나머지 식별자 */
+const sqlIdCandidates = source => [...new Set(String(source).split(/[\s,·;]+|\+/)
+  .map(t => t.replace(/^(SQL\s*ID|SQL|ID)\s*[:=]?/i, '').replace(/[()[\]]/g, '').trim())
+  .filter(t => /^[A-Za-z_][\w.-]*$/.test(t) && !/\//.test(t) && !/\.(do|jsp|action|json)$/i.test(t))
+  .filter(t => !/^(Z|Y)_|^BAPI_|^RFC$|^RFC_|^SQL$|^ID$/i.test(t)))];
 
 export function noteDigest(text, kind, file = '') {
   const P = NOTE_PARTS[kind] ?? NOTE_PARTS.post;
@@ -619,9 +663,50 @@ export function noteDigest(text, kind, file = '') {
     .filter(a => a.api);
   const self = String(file).replace(/\\/g, '/');
   const logic = ticks(noteSection(t, P.chain)).filter(p => p !== self);
-  const data = ticks(noteSection(t, P.data));
-  const tobe = tobeApiRows(noteSection(t, P.tobe));
+  const dataSec = noteSection(t, P.data);
+  const data = ticks(dataSec);
+  const tobeSec = noteSection(t, P.tobe);
+  const dtos = dtoTables(tobeSec);
+  const dataLines = dataSec.split('\n').map(l => l.trim()).filter(Boolean);
+  const tobe = tobeApiRows(tobeSec).map(r => ({
+    ...r,
+    reqDto: dtoFor(r.req, dtos),
+    resDto: dtoFor(r.res, dtos),
+    // 쿼리: 출처 칸의 SQL ID마다 데이터 섹션에서 그 ID가 나온 줄 (원문 위치 파일:줄이 있으면 함께)
+    sql: sqlIdCandidates(r.source).map(id => {
+      const tail = id.split('.').pop();
+      const line = dataLines.find(l => l.includes(id)) ?? dataLines.find(l => new RegExp(`(^|[^\\w])${tail}([^\\w]|$)`).test(l));
+      if (!line) return { id, note: '', path: '', line: 0 };
+      const loc = /`([^`\n]+\.xml)(?::(\d+))?`|([\w./-]+\.xml):(\d+)/.exec(line);
+      return { id, note: line.replace(/^[-*]\s*/, ''), path: loc ? loc[1] || loc[3] : '', line: loc ? Number(loc[2] || loc[4]) || 0 : 0 };
+    }),
+  }));
   return { summary, apis, logic, data, tobe, tobeApis: tobe.length };
+}
+
+/** SQL 원문: 노트가 가리킨 매퍼(없으면 노트 데이터 섹션의 .xml)에서 id="…" 문장을 찾아 그대로 (<include refid>는 같은 파일의 <sql>로 펼친다) */
+const SQL_TAGS = 'select|insert|update|delete|procedure|statement|sql';
+export async function readSqlText(asis, files, id) {
+  const tail = String(id).split('.').pop();
+  for (const rel of [...new Set(files.filter(Boolean))]) {
+    const abs = path.resolve(asis, rel);
+    if (!abs.startsWith(path.resolve(asis) + path.sep)) continue;
+    const xml = await fs.readFile(abs, 'utf8').catch(() => null);
+    if (!xml) continue;
+    const stmt = id => new RegExp(`<(${SQL_TAGS})\\b[^>]*\\bid\\s*=\\s*"${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>([\\s\\S]*?)</\\1>`).exec(xml);
+    const m = stmt(tail);
+    if (!m) continue;
+    let body = m[2];
+    // 들여쓰기를 맞춰 펼친다 (조각 안의 줄들을 include 자리 들여쓰기로)
+    const unindent = t => { const ls = t.replace(/^\s*\n|\s+$/g, '').split('\n'); const n = Math.min(...ls.filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length)); return ls.map(l => l.slice(n)); };
+    for (let i = 0; i < 3; i++) body = body.replace(/^([ \t]*)<include\s+refid\s*=\s*"([^"]+)"\s*\/>/gm, (all, pad, ref) => { const r = stmt(ref.split('.').pop()); return r ? unindent(r[2]).map(l => pad + l).join('\n') : all; });
+    const lineNo = xml.slice(0, m.index).split('\n').length;
+    const text = body.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    const lines = text.replace(/^\s*\n|\s+$/g, '').split('\n');
+    const indent = Math.min(...lines.filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length));
+    return { path: rel, line: lineNo, tag: m[1], text: lines.map(l => l.slice(indent)).join('\n') };
+  }
+  return null;
 }
 
 /** AS-IS의 프로필 상태 (화면 표시·작업 생성용). legacyTobe를 주면 예전 위치의 프로필을 가져온다 */

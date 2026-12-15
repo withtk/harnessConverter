@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, claudeCandidates, isWinSystemDir, killTree, resolveClaudeSetting, whichCommand, lineSplitter, outputCollector, nativePicker, normalizeUserPath, pickFolder, resolveCommand, spawnCommand, spawnResolved, winCmdLine } from './platform.mjs';
-import { PROFILES_ROOT, citedPaths, profileEntryFiles, forgetRecent, readRecent, rememberRecent, estimateTokens, fingerprint, historyPathFor, kindOf, listProfiles, migrateProfileDirs, noteDigest, profilePaths, readProfile, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
+import { PROFILES_ROOT, citedPaths, profileEntryFiles, forgetRecent, readRecent, rememberRecent, estimateTokens, fingerprint, historyPathFor, kindOf, listProfiles, migrateProfileDirs, noteDigest, profilePaths, readProfile, readSqlText, registerAsis, restoreProfile, validateNote, validateProfile, validateSummary } from './analyze.mjs';
 import { KINDS, countEntries, detectKind, kindLabel } from './kinds.mjs';
 import { archiveMarkdown, buildArchive, descCandidates, hasItem, loadArchive, readDesc, readJsonOut, saveArchive, updateDesc } from './archive.mjs';
 
@@ -723,7 +723,16 @@ async function learnStatus(asis) {
     const kind = kindOf(asis);
     await Promise.all(Object.entries(files).map(async ([file, f]) => {
       const text = await fs.readFile(notePathOf(asis, file, f.round), 'utf8').catch(() => null);
-      if (text != null) f.digest = noteDigest(text, kind, file);
+      if (text == null) return;
+      f.digest = noteDigest(text, kind, file);
+      // API별 쿼리: 매퍼에서 SQL 원문을 찾아 붙인다. 노트에도 매퍼에도 없는 ID(SQL이 아니던 것)는 뺀다
+      for (const api of f.digest.tobe) {
+        const found = await Promise.all(api.sql.map(async q => {
+          const hit = await readSqlText(asis, [q.path, ...f.digest.data.filter(d => /\.xml$/i.test(d))], q.id);
+          return hit ? { ...q, path: hit.path, line: hit.line, text: hit.text } : q.note ? q : null;
+        }));
+        api.sql = found.filter(Boolean);
+      }
     }));
   }
   return {

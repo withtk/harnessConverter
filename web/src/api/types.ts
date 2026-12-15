@@ -353,9 +353,26 @@ export interface NoteDigest {
   /** 데이터(후공정 5번, 전공정 6번)의 파일 — SQL 매퍼·외부 연동 */
   data: string[];
   /** TO-BE 설계안의 API 목록 (후공정 6번 · 전공정 7번 표) */
-  tobe: { method: string; path: string; name: string; source: string }[];
+  tobe: TobeApi[];
   /** TO-BE 설계안의 API 행 수 */
   tobeApis: number;
+}
+
+/** TO-BE DTO 표의 한 줄 */
+export interface DtoField { field: string; type: string; required: string; desc: string }
+/** TO-BE 설계안 API 한 줄: 요청·응답 DTO(설계안의 DTO 표에서 이름으로 찾음)와 쿼리(출처 칸의 SQL ID → 매퍼 원문) */
+export interface TobeApi {
+  method: string;
+  path: string;
+  name: string;
+  /** 요청·응답 DTO 칸 글 그대로 */
+  req: string;
+  res: string;
+  reqDto: { name: string; fields: DtoField[] } | null;
+  resDto: { name: string; fields: DtoField[] } | null;
+  source: string;
+  /** SQL ID마다: 노트 데이터 섹션의 그 줄, 매퍼 위치, 매퍼에서 찾은 원문(<include> 펼침) */
+  sql: { id: string; note: string; path: string; line: number; text?: string }[];
 }
 
 export interface LearnStatus {
